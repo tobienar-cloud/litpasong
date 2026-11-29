@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#6e1423">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ໃສ່ກອບ">
+<link rel="apple-touch-icon" href="../../img/app/apple-touch-icon.png">
+<link rel="icon" href="../../img/app/favicon-48.png" type="image/png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>ໃສ່ກອບຮູບລູກຄ້າ · ລິດປະສົງ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao+Looped:wght@400;600;800&display=swap">
+<style>
+:root{
+  --maroon:#6e1423; --red:#c8142a; --gold:#f0b92b; --gold-soft:#fbe7a8;
+  --bg:#fbf6f1; --card:#ffffff; --ink:#2a1a1c; --muted:#7a6366; --line:#eedcd4;
+  --font:"Noto Sans Lao Looped","Noto Sans Lao",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.55;
+  padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+header{background:var(--maroon);color:#fff;
+  padding:calc(env(safe-area-inset-top,0px) + 14px) max(16px,env(safe-area-inset-right,0px)) 14px max(16px,env(safe-area-inset-left,0px))}
+header h1{margin:0;font-size:20px;font-weight:800;letter-spacing:.2px}
+header p{margin:2px 0 0;font-size:13px;color:var(--gold-soft)}
+main{max-width:720px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px));display:grid;gap:14px}
+.pick{display:flex;align-items:center;justify-content:center;gap:10px;border:2px dashed var(--red);border-radius:16px;
+  background:var(--card);padding:22px 16px;font-size:18px;font-weight:800;color:var(--red);cursor:pointer;text-align:center}
+.pick input{display:none}
+.opts{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.row label{font-weight:600}
+.row small{display:block;color:var(--muted);font-weight:400;font-size:12.5px}
+input[type=range]{width:100%;accent-color:var(--red)}
+.switch{position:relative;width:50px;height:30px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:#d9c9c5;border-radius:30px;transition:.2s}
+.switch span:before{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked+span{background:var(--red)}
+.switch input:checked+span:before{transform:translateX(20px)}
+.status{font-size:14px;color:var(--muted);min-height:1.4em}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media (min-width:560px){.grid{grid-template-columns:repeat(4,1fr)}}
+.grid figure{margin:0;position:relative;border-radius:8px;overflow:hidden;background:#eee;aspect-ratio:3/4}
+.grid img{width:100%;height:100%;object-fit:cover;display:block}
+.grid button{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:16px;line-height:26px;padding:0}
+.bar{position:fixed;left:0;right:0;bottom:0;background:rgba(251,246,241,.96);border-top:1px solid var(--line);
+  padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;gap:10px}
+.bar button{flex:1;border:0;border-radius:14px;padding:15px 10px;font:800 17px var(--font);cursor:pointer}
+#save{background:var(--red);color:#fff}
+#save:disabled{background:#d9c9c5;color:#fff}
+#clear{flex:0 0 auto;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.help{font-size:13.5px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.help b{color:var(--ink)}
+.fallback{display:none;background:#fff4d6;border:1px solid var(--gold);border-radius:14px;padding:12px 14px;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ໃສ່ກອບຮູບລູກຄ້າ</h1>
+  <p>ເລືອກຫຼາຍຮູບ → ໃສ່ກອບ 3:4 ອັດຕະໂນມັດ → ບັນທຶກລົງອັລບັ້ມເທື່ອດຽວ</p>
+</header>
+<main>
+  <label class="pick">＋ ເລືອກຮູບລູກຄ້າ (ໄດ້ຫຼາຍຮູບ)
+    <input id="files" type="file" accept="image/*" multiple>
+  </label>
+
+  <section class="opts">
+    <div class="row">
+      <label for="beauty">ໂທນສະຫວ່າງ ຜິວນຽນ<small>ເຮັດໃຫ້ໜ້າລູກຄ້າສະຫວ່າງ ຜິວນຽນຂຶ້ນ</small></label>
+      <span class="switch"><input id="beauty" type="checkbox" checked><span></span></span>
+    </div>
+    <div class="row" id="strengthRow">
+      <input id="strength" type="range" min="10" max="100" value="55" aria-label="ລະດັບ">
+    </div>
+  </section>
+
+  <div class="status" id="status">ຍັງບໍ່ໄດ້ເລືອກຮູບ</div>
+  <div class="fallback" id="fallback">ເຄື່ອງນີ້ບັນທຶກທັງໝົດເທື່ອດຽວບໍ່ໄດ້: ກົດຄ້າງທີ່ຮູບແຕ່ລະຮູບ ແລ້ວເລືອກ “ບັນທຶກຮູບ”. ໃຫ້ເປີດໜ້ານີ້ໃນ Safari ຈະບັນທຶກທີດຽວໄດ້.</div>
+  <div class="grid" id="grid"></div>
+
+  <div class="help">
+    <b>ວິທີໃຊ້:</b> ເລືອກຮູບ → ລໍຖ້າໃສ່ກອບ → ກົດ <b>ບັນທຶກທັງໝົດ</b> → ເລືອກ <b>“ບັນທຶກຮູບ”</b> (Save Images). ຮູບຈະລົງອັລບັ້ມທັງໝົດ.<br>
+    ຮູບບໍ່ຖືກອັບໂຫຼດໄປໃສ ເຮັດໃນໂທລະສັບທັງໝົດ. ຮູບທີ່ບໍ່ແມ່ນ 3:4 ຈະຖືກຕັດກາງໃຫ້ພໍດີກອບ.
+  </div>
+</main>
+<div class="bar">
+  <button id="clear" type="button">ລ້າງ</button>
+  <button id="save" type="button" disabled>ບັນທຶກທັງໝົດ</button>
+</div>
+
+<script>
+const W=1080,H=1440;
+const $=s=>document.querySelector(s);
+const grid=$('#grid'),status=$('#status'),saveBtn=$('#save');
+let results=[];           // {file,url}
+let sources=[];           // original File objects
+let busy=false;
+
+const overlay=new Image();
+const overlayReady=new Promise(r=>{overlay.onload=r;overlay.onerror=r;});
+overlay.src='overlay-3x4.png';
+
+function loadImg(file){
+  return new Promise((res,rej)=>{
+    const u=URL.createObjectURL(file),im=new Image();
+    im.onload=()=>{res(im);setTimeout(()=>URL.revokeObjectURL(u),1000)};
+    im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('bad image'))};
+    im.src=u;
+  });
+}
+
+function beautify(ctx,amount){
+  const a=amount/100;
+  // soft blur copy (downscale + upscale)
+  const s=document.createElement('canvas');s.width=Math.round(W/7);s.height=Math.round(H/7);
+  const sc=s.getContext('2d');sc.imageSmoothingQuality='high';sc.drawImage(ctx.canvas,0,0,s.width,s.height);
+  const b=document.createElement('canvas');b.width=W;b.height=H;
+  const bc=b.getContext('2d');bc.imageSmoothingQuality='high';bc.drawImage(s,0,0,W,H);
+  const img=ctx.getImageData(0,0,W,H),blur=bc.getImageData(0,0,W,H).data,d=img.data;
+  // tone curve: lift shadows, brighten, keep highlights
+  const lut=new Uint8ClampedArray(256);
+  const g=1-0.22*a;
+  for(let i=0;i<256;i++){let v=Math.pow(i/255,g)*255; v=v+ (255-v)*0.04*a; lut[i]=v;}
+  const sat=1+0.12*a, warmR=6*a, warmB=-3*a, smooth=0.7*a;
+  // soft skin mask (YCbCr), blurred so there are no hard edges
+  const mImg=ctx.createImageData(W,H),m=mImg.data;
+  for(let i=0;i<d.length;i+=4){
+    const r=d[i],gr=d[i+1],bl=d[i+2];
+    const cb=128-0.168736*r-0.331264*gr+0.5*bl, cr=128+0.5*r-0.418688*gr-0.081312*bl;
+    const k=Math.min(1,Math.max(0,Math.min(cb-80,124-cb,cr-136,172-cr)/6));
+    const br=blur[i],bg=blur[i+1],bb=blur[i+2];
+    const diff=Math.abs(r-br)+Math.abs(gr-bg)+Math.abs(bl-bb);
+    m[i+3]=255*k*Math.max(0,1-diff/45);
+  }
+  const mc=document.createElement('canvas');mc.width=W;mc.height=H;mc.getContext('2d').putImageData(mImg,0,0);
+  const ms=document.createElement('canvas');ms.width=Math.round(W/10);ms.height=Math.round(H/10);
+  const msc=ms.getContext('2d');msc.imageSmoothingQuality='high';msc.drawImage(mc,0,0,ms.width,ms.height);
+  const mb=document.createElement('canvas');mb.width=W;mb.height=H;
+  const mbc=mb.getContext('2d');mbc.imageSmoothingQuality='high';mbc.drawImage(ms,0,0,W,H);
+  const mask=mbc.getImageData(0,0,W,H).data;
+  for(let i=0;i<d.length;i+=4){
+    let r=d[i],gr=d[i+1],bl=d[i+2];
+    const k=Math.min(mask[i+3],m[i+3]+40)/255;
+    if(k>0.01){
+      const w=smooth*k;
+      r=r+(blur[i]-r)*w; gr=gr+(blur[i+1]-gr)*w; bl=bl+(blur[i+2]-bl)*w;
+      r+=5*a*k; gr+=4*a*k; bl+=4*a*k; // gentle skin brightening
+    }
+    r=Math.min(255,Math.max(0,r)); gr=Math.min(255,Math.max(0,gr)); bl=Math.min(255,Math.max(0,bl));
+    r=lut[r|0]+warmR; gr=lut[gr|0]; bl=lut[bl|0]+warmB;
+    const y=0.299*r+0.587*gr+0.114*bl;
+    d[i]=y+(r-y)*sat; d[i+1]=y+(gr-y)*sat; d[i+2]=y+(bl-y)*sat;
+  }
+  ctx.putImageData(img,0,0);
+}
+
+async function render(file,doBeauty,amount){
+  const im=await loadImg(file);
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const ctx=c.getContext('2d',{willReadFrequently:true});
+  ctx.imageSmoothingQuality='high';
+  const s=Math.max(W/im.naturalWidth,H/im.naturalHeight);
+  const dw=im.naturalWidth*s,dh=im.naturalHeight*s;
+  ctx.drawImage(im,(W-dw)/2,(H-dh)/2,dw,dh);
+  if(doBeauty) beautify(ctx,amount);
+  if(overlay.naturalWidth) ctx.drawImage(overlay,0,0,W,H);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));
+  const base=(file.name||'photo').replace(/\.[^.]+$/,'');
+  return new File([blob],'litpasong_'+base+'.jpg',{type:'image/jpeg'});
+}
+
+function clearResults(){
+  results.forEach(r=>URL.revokeObjectURL(r.url));results=[];grid.textContent='';
+}
+
+async function processAll(){
+  if(busy) return; busy=true;
+  saveBtn.disabled=true; clearResults();
+  await overlayReady;
+  const doBeauty=$('#beauty').checked, amount=+$('#strength').value;
+  for(let i=0;i<sources.length;i++){
+    status.textContent='ກຳລັງໃສ່ກອບ '+(i+1)+' / '+sources.length+' …';
+    try{
+      const f=await render(sources[i],doBeauty,amount);
+      const url=URL.createObjectURL(f);
+      results.push({file:f,url,src:sources[i]});
+      const fig=document.createElement('figure');
+      const img=document.createElement('img');img.src=url;img.alt='ຮູບທີ '+(i+1);
+      const x=document.createElement('button');x.type='button';x.textContent='×';x.setAttribute('aria-label','ເອົາອອກ');
+      x.onclick=()=>{const k=results.findIndex(r=>r.url===url);if(k>-1){URL.revokeObjectURL(url);results.splice(k,1);} fig.remove();sources=results.map(r=>r.src);update();};
+      fig.append(img,x);grid.append(fig);
+    }catch(e){ console.log('skip',e); }
+    await new Promise(r=>setTimeout(r,0));
+  }
+  busy=false; update();
+}
+
+function update(){
+  saveBtn.disabled=!results.length;
+  saveBtn.textContent=results.length?('ບັນທຶກທັງໝົດ ('+results.length+')'):'ບັນທຶກທັງໝົດ';
+  status.textContent=results.length?('ພ້ອມແລ້ວ '+results.length+' ຮູບ'):'ຍັງບໍ່ໄດ້ເລືອກຮູບ';
+}
+
+$('#files').addEventListener('change',e=>{
+  const list=[...e.target.files];
+  if(!list.length) return;
+  sources=sources.concat(list);
+  e.target.value='';
+  processAll();
+});
+$('#beauty').addEventListener('change',()=>{$('#strengthRow').style.opacity=$('#beauty').checked?1:.4; if(sources.length) processAll();});
+let t;$('#strength').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{if(sources.length&&$('#beauty').checked) processAll();},500);});
+$('#clear').addEventListener('click',()=>{sources=[];clearResults();update();});
+
+saveBtn.addEventListener('click',()=>{
+  const files=results.map(r=>r.file);
+  if(!files.length) return;
+  if(navigator.canShare && navigator.canShare({files})){
+    navigator.share({files}).then(()=>{status.textContent='ບັນທຶກແລ້ວ '+files.length+' ຮູບ ✓';})
+      .catch(err=>{ if(err&&err.name!=='AbortError'){ $('#fallback').style.display='block'; } });
+  }else{
+    $('#fallback').style.display='block';
+  }
+});
+</script>
+</body>
+</html>

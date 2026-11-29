@@ -1,0 +1,16 @@
+{
+  "name": "ໃສ່ກອບຮູບລູກຄ້າ ລິດປະສົງ",
+  "short_name": "ໃສ່ກອບ",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "lo",
+  "background_color": "#6e1423",
+  "theme_color": "#6e1423",
+  "icons": [
+    { "src": "../../img/app/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "../../img/app/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
