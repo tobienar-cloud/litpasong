@@ -117,6 +117,11 @@ function doPost(e) {
     if (body.action === 'slip') return json_({ ok: true, order: slip_(body) });
     if (body.action === 'history') return json_({ ok: true, orders: history_(body) });
     if (body.action === 'profile') return json_(Object.assign({ ok: true }, profile_(body)));
+    if (body.action === 'reset_start') return json_(Object.assign({ ok: true }, resetStart_(body)));
+    if (body.action === 'reset_status') return json_(Object.assign({ ok: true }, resetStatus_(body)));
+    if (body.action === 'reset_finish') return json_(Object.assign({ ok: true }, resetFinish_(body)));
+    if (body.action === 'staff_resets') return json_(Object.assign({ ok: true }, staffResets_(body)));
+    if (body.action === 'staff_reset_approve') return json_(Object.assign({ ok: true }, staffResetApprove_(body)));
     if (body.action === 'staff_lookup') return json_(Object.assign({ ok: true }, staffLookup_(body)));
     if (body.action === 'staff_pickup') return json_(Object.assign({ ok: true }, staffPickup_(body)));
     if (body.action === 'delete_request') return json_(Object.assign({ ok: true }, deleteRequest_(body)));
@@ -185,7 +190,7 @@ function sellHours_() {
 function sellGate_() {
   const t = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm');
   if (t < CFG.SELL_FROM || t >= CFG.SELL_TO) {
-    throw new Error('ຊື້ຄຳ ແລະ ອອມຄຳອອນລາຍໄດ້ທຸກມື້ ເວລາ ' + CFG.SELL_FROM + '–' + CFG.SELL_TO + ' ນ. ເທົ່ານັ້ນ ກະລຸນາກັບມາໃໝ່ໃນເວລາດັ່ງກ່າວ');
+    throw new Error('ສັ່ງຊື້ຄຳອອນລາຍໄດ້ທຸກມື້ ເວລາ ' + CFG.SELL_FROM + '–' + CFG.SELL_TO + ' ນ. ເທົ່ານັ້ນ ກະລຸນາກັບມາໃໝ່ໃນເວລາດັ່ງກ່າວ');
   }
 }
 
@@ -424,6 +429,158 @@ function logStatus_(e) {
     const old = e.range.getNote();
     e.range.setNote(old ? old + '\n' + line : line);
   } catch (err) {}
+}
+
+// ---------- ແຈ້ງເຕືອນເມື່ອມີການເຂົ້າສູ່ລະບົບຈາກເຄື່ອງໃໝ່ ----------
+// ແອັບ/ເວັບ ສົ່ງລະຫັດເຄື່ອງແບບສຸ່ມ (dev) ມາພ້ອມ profile. ຖ້າເປັນເຄື່ອງໃໝ່ຂອງເບີນີ້
+// ເຄື່ອງອື່ນທີ່ເຄີຍເຂົ້າຈະເຫັນແຈ້ງເຕືອນໃນເທື່ອຕໍ່ໄປທີ່ເປີດແອັບ. ເກັບໃນ Script properties (ນ້ອຍ ແລະ ໄວ)
+function deviceSeen_(p8, dev, devName) {
+  dev = String(dev || '').replace(/[^\w-]/g, '').slice(0, 40);
+  if (!dev) return [];
+  const props = PropertiesService.getScriptProperties();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return [];
+  try {
+    const now = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+    let list = JSON.parse(props.getProperty('dev_' + p8) || '[]');
+    let alerts = JSON.parse(props.getProperty('alrt_' + p8) || '[]');
+    const hit = list.find(d => d.id === dev);
+    if (hit) hit.last = now;
+    else {
+      const label = clean_(devName, 30) || 'ເຄື່ອງອື່ນ';
+      list.forEach(d => alerts.push({ to: d.id, when: now, label: label }));
+      list.push({ id: dev, label: label, first: now, last: now });
+      list = list.slice(-5);
+    }
+    const mine = alerts.filter(a => a.to === dev);
+    alerts = alerts.filter(a => a.to !== dev && list.some(d => d.id === a.to)).slice(-10);
+    props.setProperty('dev_' + p8, JSON.stringify(list));
+    if (alerts.length) props.setProperty('alrt_' + p8, JSON.stringify(alerts)); else props.deleteProperty('alrt_' + p8);
+    return mine.map(a => ({ when: a.when, label: a.label }));
+  } finally { lock.releaseLock(); }
+}
+
+// ---------- ລືມ PIN: ຢືນຢັນຕົວຕົນຜ່ານ WhatsApp ແລ້ວແອັດມິນກົດອະນຸມັດໃນໜ້າພະນັກງານ ----------
+// 1) ລູກຄ້າກົດ ລືມ PIN → ໄດ້ລະຫັດຢືນຢັນ (LPS-xxxx) ແລະ ກະແຈລັບທີ່ເກັບໄວ້ໃນເຄື່ອງ
+// 2) ລູກຄ້າສົ່ງລະຫັດນັ້ນທາງ WhatsApp ຈາກເບີທີ່ສະໝັກ ມາຫາເບີຮ້ານ
+// 3) ແອັດມິນກວດວ່າເບີ WhatsApp ກົງກັບບັນຊີ ແລະ ລະຫັດກົງກັນ → ກົດອະນຸມັດ (staff.html)
+// 4) ເຄື່ອງຂອງລູກຄ້າ (ທີ່ມີກະແຈລັບ) ຕັ້ງ PIN ໃໝ່ໄດ້ ພາຍໃນ 15 ນາທີ · ໃຊ້ໄດ້ເທື່ອດຽວ
+const RESET = { MIN: 15, SHEET: 'ປະຫວັດຕັ້ງ PIN ໃໝ່' };
+function sha_(x) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(x), Utilities.Charset.UTF_8)
+    .map(v => ('0' + (v & 255).toString(16)).slice(-2)).join('');
+}
+function resetLog_(row) {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(RESET.SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(RESET.SHEET);
+    sh.getRange(1, 1, 1, 6).setValues([['ເວລາ', 'ເບີໂທ', 'ຊື່', 'ລະຫັດຢືນຢັນ', 'ເຫດການ', 'ພະນັກງານ']]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df');
+    sh.setFrozenRows(1);
+  }
+  sh.appendRow([new Date()].concat(row.map(v => typeof v === 'string' ? "'" + v.replace(/^[=+\-@]/, '') : v)));
+}
+function accountOf_(p8) {
+  const sh = orders_(), last = sh.getLastRow();
+  let name = '', phone = '', n = 0;
+  if (last > 1) sh.getRange(2, 1, last - 1, HEAD.length).getValues().forEach(r => {
+    if (phone8_(r[COL['ເບີໂທ'] - 1]) === p8) { n++; name = r[COL['ຊື່ລູກຄ້າ'] - 1] || name; phone = String(r[COL['ເບີໂທ'] - 1]).replace(/^'/, ''); }
+  });
+  saveRows_().forEach(t => { if (phone8_(t.phone) === p8) { n++; name = t.name || name; phone = t.phone || phone; } });
+  return { name: name, phone: phone, n: n };
+}
+function resetGet_(rid) {
+  rid = String(rid || '').replace(/[^\w-]/g, '');
+  const raw = rid && PropertiesService.getScriptProperties().getProperty('rst_' + rid);
+  return raw ? Object.assign(JSON.parse(raw), { rid: rid }) : null;
+}
+function resetPut_(r) { PropertiesService.getScriptProperties().setProperty('rst_' + r.rid, JSON.stringify(r)); }
+function resetDel_(rid) { PropertiesService.getScriptProperties().deleteProperty('rst_' + rid); }
+function resetAlive_(r) {
+  const base = r.status === 'approved' ? r.approvedAt : r.created;
+  return Date.now() - base < RESET.MIN * 60000;
+}
+
+function resetStart_(b) {
+  const p8 = phone8_(b.phone);
+  if (p8.length < 8) throw new Error('ກະລຸນາໃສ່ເບີໂທໃຫ້ຖືກຕ້ອງ');
+  limit_('rst_' + p8, 3, 3600, 'ຂໍຕັ້ງ PIN ໃໝ່ຫຼາຍເທື່ອແລ້ວ ກະລຸນາລໍຖ້າ 1 ຊົ່ວໂມງ ຫຼື ທັກແອັດມິນ WhatsApp 020 9717 0747');
+  limit_('rst_all', 40, 3600);
+  const rid = Utilities.getUuid().replace(/-/g, '');
+  const secret = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  const code = 'LPS-' + String(Math.floor(1000 + Math.random() * 9000));
+  resetPut_({ rid: rid, p8: p8, code: code, sh: sha_(secret), status: 'wait', created: Date.now(), dev: String(b.devName || '').slice(0, 30) });
+  const acc = accountOf_(p8);
+  resetLog_([acc.phone || p8, acc.name, code, acc.n ? 'ຂໍຕັ້ງ PIN ໃໝ່' : 'ຂໍຕັ້ງ PIN ໃໝ່ (ບໍ່ພົບບັນຊີ)', '']);
+  whatsapp_('🔑 ມີຄຳຂໍຕັ້ງ PIN ໃໝ່ ' + code + '\nກວດ ແລະ ອະນຸມັດໃນ litpasong.com/staff.html');
+  return { rid: rid, secret: secret, code: code, minutes: RESET.MIN };
+}
+
+function resetStatus_(b) {
+  const r = resetGet_(b.rid);
+  if (!r || r.sh !== sha_(b.secret)) return { status: 'gone' };
+  if (!resetAlive_(r)) { resetDel_(r.rid); return { status: 'expired' }; }
+  return { status: r.status };
+}
+
+function resetFinish_(b) {
+  const r = resetGet_(b.rid);
+  if (!r || r.sh !== sha_(b.secret)) throw new Error('ຄຳຂໍນີ້ໝົດອາຍຸແລ້ວ ກະລຸນາເລີ່ມໃໝ່');
+  if (!resetAlive_(r)) { resetDel_(r.rid); throw new Error('ໝົດເວລາ 15 ນາທີແລ້ວ ກະລຸນາເລີ່ມໃໝ່'); }
+  if (r.status !== 'approved') throw new Error('ແອັດມິນຍັງບໍ່ໄດ້ອະນຸມັດ');
+  const pin = String(b.pin || '');
+  if (!/^[0-9]{6}$/.test(pin)) throw new Error('PIN ຕ້ອງເປັນຕົວເລກ 6 ໂຕ');
+  const acc = accountOf_(r.p8);
+  if (weakPin_(pin, acc.phone || r.p8, '')) throw new Error('PIN ນີ້ເດົາງ່າຍເກີນໄປ (ເລກຊ້ຳ ເລກລຽງ ຫຼື ທ້າຍເບີໂທ) ກະລຸນາຕັ້ງໃໝ່');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const h = pinHash_(r.p8, pin);
+    [[orders_(), COL['ເບີໂທ'], COL['pin'], HEAD.length], [saveSheet_(), SCOL['ເບີໂທ'], SCOL['pin'], SHEAD.length]].forEach(([sh, pc, hc, w]) => {
+      const last = sh.getLastRow();
+      if (last < 2) return;
+      const phones = sh.getRange(2, pc, last - 1, 1).getValues();
+      const pins = sh.getRange(2, hc, last - 1, 1).getValues();
+      let changed = false;
+      phones.forEach((v, i) => { if (phone8_(v[0]) === r.p8) { pins[i][0] = h; changed = true; } });
+      if (changed) sh.getRange(2, hc, last - 1, 1).setValues(pins);
+    });
+    resetDel_(r.rid);
+    CacheService.getScriptCache().remove('fail_' + r.p8);
+    // PIN ປ່ຽນແລ້ວ: ເຄື່ອງເກົ່າທີ່ຈື່ PIN ເກົ່າເຂົ້າບໍ່ໄດ້ອີກ ເລີ່ມລາຍການເຄື່ອງໃໝ່
+    const props = PropertiesService.getScriptProperties();
+    props.deleteProperty('dev_' + r.p8); props.deleteProperty('alrt_' + r.p8);
+  } finally { lock.releaseLock(); }
+  resetLog_([acc.phone || r.p8, acc.name, r.code, 'ຕັ້ງ PIN ໃໝ່ສຳເລັດ', r.by || '']);
+  return { phone: acc.phone || r.p8, name: acc.name };
+}
+
+function staffResets_(b) {
+  const staff = staffAuth_(b.pin);
+  const props = PropertiesService.getScriptProperties().getProperties();
+  const list = [];
+  Object.keys(props).filter(k => k.indexOf('rst_') === 0).forEach(k => {
+    const r = Object.assign(JSON.parse(props[k]), { rid: k.slice(4) });
+    if (!resetAlive_(r)) { resetDel_(r.rid); return; }
+    const acc = accountOf_(r.p8);
+    list.push({ rid: r.rid, code: r.code, status: r.status, phone: acc.phone || ('…' + r.p8), name: acc.name, found: acc.n > 0,
+      at: Utilities.formatDate(new Date(r.created), CFG.TZ, 'HH:mm'), left: Math.max(0, Math.round((RESET.MIN * 60000 - (Date.now() - (r.status === 'approved' ? r.approvedAt : r.created))) / 60000)), dev: r.dev || '' });
+  });
+  list.sort((a, b) => a.at < b.at ? 1 : -1);
+  return { staff: staff, resets: list };
+}
+
+function staffResetApprove_(b) {
+  const staff = staffAuth_(b.pin);
+  const r = resetGet_(b.rid);
+  if (!r || !resetAlive_(r)) throw new Error('ຄຳຂໍນີ້ໝົດອາຍຸແລ້ວ ໃຫ້ລູກຄ້າກົດ ລືມ PIN ໃໝ່');
+  if (r.status === 'approved') return staffResets_(b);
+  const acc = accountOf_(r.p8);
+  if (!acc.n) throw new Error('ບໍ່ພົບບັນຊີຂອງເບີນີ້ ອະນຸມັດບໍ່ໄດ້');
+  r.status = 'approved'; r.approvedAt = Date.now(); r.by = staff;
+  resetPut_(r);
+  resetLog_([acc.phone, acc.name, r.code, 'ອະນຸມັດ', staff]);
+  return staffResets_(b);
 }
 
 // ---------- ໜ້າພະນັກງານ: ສະແກນ QR ໃບຈອງ ແລ້ວກົດ ມອບຄຳແລ້ວ (staff.html) ----------
@@ -974,10 +1131,10 @@ function profile_(b) {
   }
   if (!orders.length && !savings) {
     cache.put(key, String(fails + 1), 900); loginFail_();
-    throw new Error('ບໍ່ພົບຂໍ້ມູນ ກວດເບີໂທ ແລະ PIN ອີກຄັ້ງ (PIN ແມ່ນລະຫັດທີ່ຕັ້ງຕອນສັ່ງຊື້ ຫຼື ຕອນເລີ່ມອອມ)');
+    throw new Error('ບໍ່ພົບຂໍ້ມູນ ກວດເບີໂທ ແລະ PIN ອີກຄັ້ງ (PIN ແມ່ນລະຫັດທີ່ຕັ້ງຕອນສັ່ງຊື້ຄັ້ງທຳອິດ)');
   }
   cache.remove(key);
-  return { name: name, orders: orders, savings: savings };
+  return { name: name, orders: orders, savings: savings, alerts: deviceSeen_(p8, b.dev, b.devName) };
 }
 
 

@@ -82,6 +82,12 @@ dd.big{font-size:20px;color:var(--maroon)}
 
   <!-- ສະແກນ ຫຼື ພິມເລກບິນ -->
   <section id="v-scan" hidden style="display:grid;gap:14px">
+    <div class="card" id="rs-card" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:19px">🔑 ຄຳຂໍຕັ້ງ PIN ໃໝ່</b><button class="btn line" id="rs-refresh" style="width:auto;padding:6px 12px;font-size:15px">ໂຫຼດໃໝ່</button></div>
+      <p class="note">ອະນຸມັດສະເພາະເມື່ອລູກຄ້າສົ່ງ <b>ລະຫັດດຽວກັນ</b> ມາທາງ WhatsApp <b>ຈາກເບີດຽວກັບບັນຊີ</b>. ຖ້າເບີບໍ່ກົງ ຫ້າມອະນຸມັດ</p>
+      <div id="rs-list" style="display:grid;gap:10px"></div>
+      <div id="rs-err" class="msg bad" hidden></div>
+    </div>
     <button class="btn big" id="scan-btn">📷 ສະແກນ QR ໃບຈອງ</button>
     <div id="cam" hidden><video id="video" playsinline muted></video><div class="frame"></div></div>
     <button class="btn line" id="scan-stop" hidden>ປິດກ້ອງ</button>
@@ -155,6 +161,7 @@ async function login(pin, silent) {
     if ($('remember').checked) store.set('lps_staff_pin', pin);
     const b = billFrom(location.hash);
     if (b) lookup(b); else show('v-scan');
+    watchResets();
   } catch (e) {
     PIN = ''; store.set('lps_staff_pin', '');
     show('v-login'); if (!silent) err('login-err', e.message);
@@ -162,7 +169,7 @@ async function login(pin, silent) {
 }
 $('login-btn').onclick = () => login($('pin').value.trim());
 $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('login-btn').click(); });
-$('logout').onclick = () => { store.set('lps_staff_pin',''); PIN=''; $('pin').value=''; $('logout').hidden=true; $('who-staff').textContent='ສຳລັບພະນັກງານຮ້ານ'; stopCam(); show('v-login'); };
+$('logout').onclick = () => { clearInterval(rsTimer); $('rs-card').hidden = true; store.set('lps_staff_pin',''); PIN=''; $('pin').value=''; $('logout').hidden=true; $('who-staff').textContent='ສຳລັບພະນັກງານຮ້ານ'; stopCam(); show('v-login'); };
 
 async function lookup(bill) {
   stopCam(); err('scan-err');
@@ -223,6 +230,36 @@ $('pick-btn').onclick = async () => {
 const again = () => { history.replaceState(null, '', location.pathname); $('bill').value = ''; show('v-scan'); startCam(); };
 $('next-btn').onclick = () => { history.replaceState(null, '', location.pathname); $('bill').value=''; show('v-scan'); };
 $('done-next').onclick = again;
+
+// ---- ຄຳຂໍຕັ້ງ PIN ໃໝ່ ----
+let rsArm = '', rsTimer = null;
+const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+function renderResets(list) {
+  $('rs-card').hidden = !list.length;
+  $('rs-list').innerHTML = list.map(r => `
+    <div style="border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:6px;background:${r.status === 'approved' ? 'var(--good-bg)' : '#fff'}">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(r.name || 'ບໍ່ພົບຊື່')}</b><span class="note">${esc(r.at)} · ເຫຼືອ ${esc(r.left)} ນາທີ</span></div>
+      <div>ເບີ: <b style="font-size:19px">${esc(r.phone)}</b></div>
+      <div>ລະຫັດ: <b style="font-size:22px;letter-spacing:.06em;color:var(--maroon)">${esc(r.code)}</b></div>
+      ${!r.found ? '<div class="msg bad">ບໍ່ພົບບັນຊີຂອງເບີນີ້ ອະນຸມັດບໍ່ໄດ້</div>'
+        : r.status === 'approved' ? '<div class="msg good">ອະນຸມັດແລ້ວ ລູກຄ້າຕັ້ງ PIN ໃໝ່ໃນເຄື່ອງໄດ້ເລີຍ</div>'
+        : `<button class="btn maroon" data-rid="${esc(r.rid)}">${rsArm === r.rid ? 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນອະນຸມັດ' : 'ເບີ ແລະ ລະຫັດກົງກັນ · ອະນຸມັດ'}</button>`}
+    </div>`).join('');
+  $('rs-list').querySelectorAll('button[data-rid]').forEach(b => b.onclick = () => approveReset(b.dataset.rid));
+}
+async function loadResets() {
+  if (!PIN) return;
+  try { const j = await post({ action: 'staff_resets' }); err('rs-err'); renderResets(j.resets || []); }
+  catch (e) { if (!/unknown action/.test(e.message)) { $('rs-card').hidden = false; err('rs-err', e.message); } }
+}
+async function approveReset(rid) {
+  if (rsArm !== rid) { rsArm = rid; return loadResets(); }
+  rsArm = '';
+  try { const j = await post({ action: 'staff_reset_approve', rid }); err('rs-err'); renderResets(j.resets || []); }
+  catch (e) { err('rs-err', e.message); loadResets(); }
+}
+$('rs-refresh').onclick = loadResets;
+function watchResets() { clearInterval(rsTimer); loadResets(); rsTimer = setInterval(() => { if (!$('v-scan').hidden) loadResets(); }, 20000); }
 
 // ---- ກ້ອງ ສະແກນ QR ----
 async function startCam() {
