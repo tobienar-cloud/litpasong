@@ -71,11 +71,11 @@ input[type=range]{width:100%;accent-color:var(--red)}
 
   <section class="opts">
     <div class="row">
-      <label for="beauty">ປັບສີ ແລະ ແສງອັດຕະໂນມັດ<small>ວັດແສງແຕ່ລະຮູບ ແລ້ວປັບໃຫ້ສີສົດ ໜ້າສະຫວ່າງ ຄົມຊັດ</small></label>
+      <label for="beauty">ໂທນສະຫວ່າງ ຜິວນຽນ<small>ເຮັດໃຫ້ໜ້າລູກຄ້າສະຫວ່າງ ຜິວນຽນຂຶ້ນ</small></label>
       <span class="switch"><input id="beauty" type="checkbox" checked><span></span></span>
     </div>
     <div class="row" id="strengthRow">
-      <input id="strength" type="range" min="10" max="100" value="100" aria-label="ລະດັບ">
+      <input id="strength" type="range" min="10" max="100" value="55" aria-label="ລະດັບ">
     </div>
   </section>
 
@@ -93,7 +93,6 @@ input[type=range]{width:100%;accent-color:var(--red)}
   <button id="save" type="button" disabled>ບັນທຶກທັງໝົດ</button>
 </div>
 
-<script src="mood.js?v=2"></script>
 <script>
 const W=1080,H=1440;
 const $=s=>document.querySelector(s);
@@ -115,12 +114,49 @@ function loadImg(file){
   });
 }
 
-let REGION=null;
-function region(){
-  if(REGION) return REGION;
-  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
-  x.drawImage(overlay,0,0,W,H);const d=x.getImageData(0,0,W,H).data;
-  REGION=new Uint8Array(W*H);for(let i=0;i<W*H;i++)REGION[i]=d[i*4+3]<128?1:0;return REGION;
+function beautify(ctx,amount){
+  const a=amount/100;
+  // soft blur copy (downscale + upscale)
+  const s=document.createElement('canvas');s.width=Math.round(W/7);s.height=Math.round(H/7);
+  const sc=s.getContext('2d');sc.imageSmoothingQuality='high';sc.drawImage(ctx.canvas,0,0,s.width,s.height);
+  const b=document.createElement('canvas');b.width=W;b.height=H;
+  const bc=b.getContext('2d');bc.imageSmoothingQuality='high';bc.drawImage(s,0,0,W,H);
+  const img=ctx.getImageData(0,0,W,H),blur=bc.getImageData(0,0,W,H).data,d=img.data;
+  // tone curve: lift shadows, brighten, keep highlights
+  const lut=new Uint8ClampedArray(256);
+  const g=1-0.22*a;
+  for(let i=0;i<256;i++){let v=Math.pow(i/255,g)*255; v=v+ (255-v)*0.04*a; lut[i]=v;}
+  const sat=1+0.12*a, warmR=6*a, warmB=-3*a, smooth=0.7*a;
+  // soft skin mask (YCbCr), blurred so there are no hard edges
+  const mImg=ctx.createImageData(W,H),m=mImg.data;
+  for(let i=0;i<d.length;i+=4){
+    const r=d[i],gr=d[i+1],bl=d[i+2];
+    const cb=128-0.168736*r-0.331264*gr+0.5*bl, cr=128+0.5*r-0.418688*gr-0.081312*bl;
+    const k=Math.min(1,Math.max(0,Math.min(cb-80,124-cb,cr-136,172-cr)/6));
+    const br=blur[i],bg=blur[i+1],bb=blur[i+2];
+    const diff=Math.abs(r-br)+Math.abs(gr-bg)+Math.abs(bl-bb);
+    m[i+3]=255*k*Math.max(0,1-diff/45);
+  }
+  const mc=document.createElement('canvas');mc.width=W;mc.height=H;mc.getContext('2d').putImageData(mImg,0,0);
+  const ms=document.createElement('canvas');ms.width=Math.round(W/10);ms.height=Math.round(H/10);
+  const msc=ms.getContext('2d');msc.imageSmoothingQuality='high';msc.drawImage(mc,0,0,ms.width,ms.height);
+  const mb=document.createElement('canvas');mb.width=W;mb.height=H;
+  const mbc=mb.getContext('2d');mbc.imageSmoothingQuality='high';mbc.drawImage(ms,0,0,W,H);
+  const mask=mbc.getImageData(0,0,W,H).data;
+  for(let i=0;i<d.length;i+=4){
+    let r=d[i],gr=d[i+1],bl=d[i+2];
+    const k=Math.min(mask[i+3],m[i+3]+40)/255;
+    if(k>0.01){
+      const w=smooth*k;
+      r=r+(blur[i]-r)*w; gr=gr+(blur[i+1]-gr)*w; bl=bl+(blur[i+2]-bl)*w;
+      r+=5*a*k; gr+=4*a*k; bl+=4*a*k; // gentle skin brightening
+    }
+    r=Math.min(255,Math.max(0,r)); gr=Math.min(255,Math.max(0,gr)); bl=Math.min(255,Math.max(0,bl));
+    r=lut[r|0]+warmR; gr=lut[gr|0]; bl=lut[bl|0]+warmB;
+    const y=0.299*r+0.587*gr+0.114*bl;
+    d[i]=y+(r-y)*sat; d[i+1]=y+(gr-y)*sat; d[i+2]=y+(bl-y)*sat;
+  }
+  ctx.putImageData(img,0,0);
 }
 
 async function render(file,doBeauty,amount){
@@ -131,7 +167,7 @@ async function render(file,doBeauty,amount){
   const s=Math.max(W/im.naturalWidth,H/im.naturalHeight);
   const dw=im.naturalWidth*s,dh=im.naturalHeight*s;
   ctx.drawImage(im,(W-dw)/2,(H-dh)/2,dw,dh);
-  if(doBeauty&&window.litpasongMood) window.litpasongMood(ctx,amount,region());
+  if(doBeauty) beautify(ctx,amount);
   if(overlay.naturalWidth) ctx.drawImage(overlay,0,0,W,H);
   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));
   const base=(file.name||'photo').replace(/\.[^.]+$/,'');
