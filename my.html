@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ລິດປະສົງ">
 <title>ໂປຣໄຟລ໌ຂອງຂ້ອຍ · ຮ້ານຄຳ ລິດປະສົງ</title>
-<meta name="description" content="ກວດສອບປະຫວັດການອອມຄຳອອນລາຍ ສະຖານະການໂອນເງິນ ແລະ ການຮັບຄຳ">
+<meta name="description" content="ກວດສອບປະຫວັດການຊື້ຄຳອອນລາຍ ສະຖານະການໂອນເງິນ ແລະ ການຮັບຄຳ">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao+Looped:wght@400;600;800&family=Noto+Serif+Lao:wght@700;800&display=swap">
 <style>
@@ -112,9 +112,9 @@ input[type=text],input[type=tel]{font:inherit;padding:10px 12px;border:1px solid
 </head>
 <body>
 <header><div class="wrap">
-  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><a href="./">← ກັບໜ້າຮ້ານ</a><a href="order.html">ອອມຄຳເປັນນ້ຳໜັກ →</a></div>
+  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><a href="./">← ກັບໜ້າຮ້ານ</a><a href="order.html">ຊື້ຄຳເປັນນ້ຳໜັກ →</a></div>
   <h1>ໂປຣໄຟລ໌ຂອງຂ້ອຍ</h1>
-  <p class="sub">ເບິ່ງບິນສັ່ງຊື້ຄຳ ແລະ ຍອດອອມຄຳ ຂອງທ່ານໃນບ່ອນດຽວ</p>
+  <p class="sub">ເບິ່ງບິນສັ່ງຊື້ຄຳ ແລະ ຍອດຄຳ ຂອງທ່ານໃນບ່ອນດຽວ</p>
 </div></header>
 
 <main class="wrap">
@@ -126,11 +126,11 @@ input[type=text],input[type=tel]{font:inherit;padding:10px 12px;border:1px solid
   <form class="card" id="v-login" novalidate>
     <h2>ເຂົ້າສູ່ລະບົບ</h2>
     <label for="l-phone">ເບີໂທ<input type="tel" id="l-phone" autocomplete="tel" inputmode="tel" placeholder="020 xxxx xxxx" maxlength="20"></label>
-    <label for="l-pin">ລະຫັດ PIN 6 ຕົວເລກ (ທີ່ຕັ້ງຕອນສັ່ງຊື້ ຫຼື ຕອນເລີ່ມອອມ)<input type="password" id="l-pin" inputmode="numeric" autocomplete="current-password" maxlength="6"></label>
+    <label for="l-pin">ລະຫັດ PIN 6 ຕົວເລກ (ທີ່ຕັ້ງຕອນສັ່ງຊື້ຄັ້ງທຳອິດ)<input type="password" id="l-pin" inputmode="numeric" autocomplete="current-password" maxlength="6"></label>
     <label class="check"><input type="checkbox" id="l-remember" checked><span>ຈື່ການເຂົ້າສູ່ລະບົບໃນເຄື່ອງນີ້ (ບໍ່ຕ້ອງໃສ່ PIN ໃໝ່ທຸກຄັ້ງ) — ຢ່າເລືອກ ຖ້າໃຊ້ເຄື່ອງຂອງຄົນອື່ນ</span></label>
     <div class="err" id="l-err" hidden></div>
     <button class="btn gold" type="submit" id="l-go">ເຂົ້າສູ່ລະບົບ</button>
-    <p class="note">ຍັງບໍ່ເຄີຍສັ່ງຊື້ ຫຼື ອອມ? PIN ຈະຖືກຕັ້ງຕອນ <a href="order.html">ອອມຄຳເປັນນ້ຳໜັກ</a> ຄັ້ງທຳອິດ · ລືມ PIN? ທັກແອັດມິນ WhatsApp 020 9717 0747 ພ້ອມຊື່ຕາມບັດປະຈຳຕົວ</p>
+    <p class="note">ຍັງບໍ່ເຄີຍສັ່ງຊື້? PIN ຈະຖືກຕັ້ງຕອນ <a href="order.html">ຊື້ຄຳເປັນນ້ຳໜັກ</a> ຄັ້ງທຳອິດ · ລືມ PIN? ທັກແອັດມິນ WhatsApp 020 9717 0747 ພ້ອມຊື່ຕາມບັດປະຈຳຕົວ</p>
   </form>
 
   <div id="v-profile" hidden>
@@ -139,16 +139,16 @@ input[type=text],input[type=tel]{font:inherit;padding:10px 12px;border:1px solid
         <div><p class="lab">👤 ສະບາຍດີ</p><h2 id="me-name"></h2><p class="lab" id="me-phone"></p></div>
         <button type="button" class="btn line" id="logout" style="padding:6px 14px;font-size:14px;background:transparent;color:#fbf1df;border-color:rgba(255,255,255,.4)">ອອກຈາກລະບົບ</button>
       </div>
-      <div class="row"><a class="btn gold" href="order.html">ອອມຄຳຮູບປະພັນ</a><a class="btn gold" href="order.html?tab=bar">ອອມຄຳແທ່ງ</a><button type="button" class="btn line" id="refresh" style="background:transparent;color:#fbf1df;border-color:rgba(255,255,255,.4)">ອັບເດດ</button></div>
+      <div class="row"><a class="btn gold" href="order.html">ຊື້ຄຳຮູບປະພັນ</a><a class="btn gold" href="order.html?tab=bar">ຊື້ຄຳແທ່ງ</a><button type="button" class="btn line" id="refresh" style="background:transparent;color:#fbf1df;border-color:rgba(255,255,255,.4)">ອັບເດດ</button></div>
     </section>
 
     <section class="card" id="sv-card" hidden>
-      <h2>ຍອດອອມຄຳເປັນເງິນ (ບັນຊີເກົ່າ)</h2>
+      <h2>ຍອດເງິນບັນຊີເກົ່າ</h2>
       <div id="sv"></div>
     </section>
 
     <section class="card">
-      <h2 id="list-title">ບິນອອມຄຳເປັນນ້ຳໜັກ</h2>
+      <h2 id="list-title">ບິນຊື້ຄຳ</h2>
       <p class="note" id="list-sum"></p>
       <div class="list" id="list"></div>
     </section>
@@ -225,15 +225,15 @@ async function loadProfile(cred) {
   const s = j.savings;
   $('sv').innerHTML = s
     ? '<div class="sv-amt">' + kip(s.balance) + '</div><div class="sv-eq">' + esc(eqText(s.balance, s.perGram)) + '</div>' +
-      '<p class="note">ຄຳນວນປະມານ ຕາມລາຄາຄຳຮູບປະພັນ 1 ບາດ = ' + kip(Math.round(s.perGram * 15)) + ' (ລາຄາ ' + esc(s.priceAt) + ') · ປ່ຽນແປງຕາມລາຄາຄຳ · ຍອດອອມເປັນເງິນກີບ</p>' +
+      '<p class="note">ຄຳນວນປະມານ ຕາມລາຄາຄຳຮູບປະພັນ 1 ບາດ = ' + kip(Math.round(s.perGram * 15)) + ' (ລາຄາ ' + esc(s.priceAt) + ') · ປ່ຽນແປງຕາມລາຄາຄຳ · ຍອດເປັນເງິນກີບ</p>' +
       (s.pending ? '<p class="note">ລໍຖ້າແອັດມິນກວດເງິນ: ' + kip(s.pending) + '</p>' : '') +
       '<p class="note">ຢາກແລກຄຳ ຫຼື ຖອນເງິນ ກະລຸນາທັກແອັດມິນ WhatsApp 020 9717 0747</p>'
     : '';
-  // ອອມຄຳເປັນເງິນ ປິດຮັບລູກຄ້າໃໝ່ແລ້ວ ສະແດງແຕ່ລູກຄ້າທີ່ຍັງມີຍອດເກົ່າ
+  // ບັນຊີເງິນເກົ່າ ປິດຮັບລູກຄ້າໃໝ່ແລ້ວ ສະແດງແຕ່ລູກຄ້າທີ່ຍັງມີຍອດເກົ່າ
   $('sv-card').hidden = !s;
   const n = j.orders.length, active = j.orders.filter(o => [1, 2, 3].includes(stage(o.status))).length;
   $('list-sum').textContent = n ? 'ທັງໝົດ ' + n + ' ບິນ · ກຳລັງດຳເນີນການ ' + active + ' ບິນ' : '';
-  $('list').innerHTML = n ? j.orders.map(card).join('') : '<p class="note">ຍັງບໍ່ມີບິນສັ່ງຊື້ (ຫຼື ໃຊ້ PIN ອື່ນຕອນສັ່ງຊື້)</p><div class="row"><a class="btn gold" href="order.html">ອອມຄຳຮູບປະພັນ</a><a class="btn gold" href="order.html?tab=bar">ອອມຄຳແທ່ງ</a></div>';
+  $('list').innerHTML = n ? j.orders.map(card).join('') : '<p class="note">ຍັງບໍ່ມີບິນສັ່ງຊື້ (ຫຼື ໃຊ້ PIN ອື່ນຕອນສັ່ງຊື້)</p><div class="row"><a class="btn gold" href="order.html">ຊື້ຄຳຮູບປະພັນ</a><a class="btn gold" href="order.html?tab=bar">ຊື້ຄຳແທ່ງ</a></div>';
   LOGGED = true; tab('login');
   return j;
 }

@@ -24,8 +24,8 @@ const CFG = {
   PICKUP_MONTHS: 0,            // 0 = ຮັບຄຳໄດ້ບໍ່ຈຳກັດເວລາ (ຕັ້ງແຕ່ 31/10/2026)
   MAX_GRAMS: 75,               // ສູງສຸດ 5 ບາດ (75 ກຣາມ) ຕໍ່ບິນ
   TZ: 'Asia/Vientiane',
-  SELL_FROM: '10:00',          // ເລີ່ມຊື້ຄຳ ແລະ ອອມຄຳອອນລາຍ (ເວລາລາວ)
-  SELL_TO: '15:30',            // ປິດຊື້ຄຳ ແລະ ອອມຄຳອອນລາຍ ນອກເວລານີ້ເຮັດລາຍການໃໝ່ບໍ່ໄດ້
+  SELL_FROM: '10:00',          // ເລີ່ມຊື້ຄຳອອນລາຍ (ເວລາລາວ)
+  SELL_TO: '15:30',            // ປິດຊື້ຄຳອອນລາຍ ນອກເວລານີ້ເຮັດລາຍການໃໝ່ບໍ່ໄດ້
   // ---- ກັນການຍິງລະບົບ (rate limit) ----
   MAX_IMAGE_BYTES: 1500000,    // ຮູບລູກຄ້າ ແລະ ສະລິບ ບໍ່ເກີນ 1.5 MB (ແອັບ ແລະ ເວັບຫຍໍ້ຮູບໃຫ້ແລ້ວ)
   BILLS_PER_PHONE_HOUR: 5,     // ເບີດຽວສ້າງບິນໄດ້ບໍ່ເກີນ 5 ບິນ ຕໍ່ຊົ່ວໂມງ
@@ -33,7 +33,7 @@ const CFG = {
   SLIPS_PER_BILL: 3,           // ແນບສະລິບຊ້ຳໄດ້ບໍ່ເກີນ 3 ເທື່ອ ຕໍ່ບິນ
   UPLOADS_PER_HOUR: 60,        // ທັງລະບົບອັບໂຫຼດສະລິບໄດ້ບໍ່ເກີນ 60 ເທື່ອ ຕໍ່ຊົ່ວໂມງ
   LOGIN_FAILS_15MIN: 60,       // ທັງລະບົບໃສ່ PIN ຜິດໄດ້ບໍ່ເກີນ 60 ເທື່ອ ຕໍ່ 15 ນາທີ
-  SAVINGS_OPEN: false,         // ອອມຄຳເປັນເງິນ ປິດແລ້ວ (15/11/2026)
+  SAVINGS_OPEN: false,         // ບັນຊີເງິນເກົ່າ (ຝາກເງິນແລກຄຳ) ປິດແລ້ວ (15/11/2026)
 };
 
 // ນ້ຳໜັກ (ກຣາມ) ຂອງແຕ່ລະແຖວໃນຊີດ: 1 ບາດ = 15 g = 4 ສະຫຼຶງ = 40 ຫຸນ
@@ -69,7 +69,7 @@ const HEAD = ['ເລກບິນ', 'ເວລາສັ່ງ', 'ຊື່ລູ
   'ວັນເດືອນປີເກີດ', 'ບ້ານ', 'ເມືອງ', 'ແຂວງ', 'ຮູບລູກຄ້າ',
   'ເວລາຂາຍຄືນ', 'ລາຄາຮັບຊື້ຄືນ (ກີບ)', 'ສະລິບໂອນໃຫ້ລູກຄ້າ'];
 const SITE = 'https://litpasong.com/';
-const SAVINGS_CLOSED = 'ອອມຄຳເປັນເງິນ ປິດແລ້ວ · ອອມຄຳເປັນນ້ຳໜັກໄດ້ທີ່ https://litpasong.com/order.html ຫຼື ທັກແອັດມິນ WhatsApp 020 9717 0747';
+const SAVINGS_CLOSED = 'ບໍລິການຝາກເງິນປິດແລ້ວ · ຊື້ຄຳເປັນນ້ຳໜັກໄດ້ທີ່ https://litpasong.com/order.html ຫຼື ທັກແອັດມິນ WhatsApp 020 9717 0747';
 const COL = Object.fromEntries(HEAD.map((h, i) => [h, i + 1]));
 
 // ---------- ຕິດຕັ້ງຄັ້ງດຽວ: ກົດ Run ຟັງຊັນ setup ----------
@@ -183,7 +183,7 @@ function rules_() {
   return Object.assign({ payMinutes: CFG.PAY_MINUTES, pickupMonths: CFG.PICKUP_MONTHS, maxGrams: CFG.MAX_GRAMS }, sellHours_());
 }
 
-// ---------- ເວລາເປີດຊື້ຄຳ ແລະ ອອມຄຳອອນລາຍ ----------
+// ---------- ເວລາເປີດຊື້ຄຳອອນລາຍ ----------
 function sellHours_() {
   return { sellFrom: CFG.SELL_FROM, sellTo: CFG.SELL_TO, nowMs: Date.now() };
 }
@@ -820,8 +820,8 @@ function json_(obj) {
 }
 
 // =====================================================================
-// ---------- ອອມຄຳ (ອອມເງິນໄວ້ແລກເປັນຄຳ) ----------
-// ລູກຄ້າໂອນເງິນເປັນຮອບ 100,000–1,000,000 ກີບ. ຍອດອອມນັບເປັນເງິນກີບ.
+// ---------- ບັນຊີເງິນເກົ່າ (ຝາກເງິນໄວ້ແລກເປັນຄຳ) · ຊື່ແຜ່ນງານເກົ່າ ຫ້າມປ່ຽນ ----------
+// ລູກຄ້າໂອນເງິນເປັນຮອບ 100,000–1,000,000 ກີບ. ຍອດນັບເປັນເງິນກີບ.
 // ນ້ຳໜັກທີ່ສະແດງເປັນການທຽບໂດຍປະມານ ຕາມລາຄາຄຳ 1 ບາດ ປັດຈຸບັນ.
 // ແລກເປັນຄຳ (≥ 1 ຫຸນ) ຕາມລາຄາ ณ ເວລາແລກ · ຖອນເງິນ ຫັກຄ່າທຳນຽມ 100,000 ກີບ.
 // =====================================================================
@@ -829,7 +829,7 @@ const SAVE = {
   SHEET: 'ອອມຄຳ',
   STEP: 100000, MIN: 100000, MAX: 1000000,   // ຕົວເລືອກຍອດຕໍ່ຄັ້ງ
   FEE: 100000,                               // ຄ່າທຳນຽມຖອນເງິນ
-  CAP_ITEM: '1 ບາດ',                          // ເພດານຍອດອອມ = ລາຄາຄຳຮູບປະພັນ 1 ບາດ ປັດຈຸບັນ
+  CAP_ITEM: '1 ບາດ',                          // ເພດານຍອດເງິນ = ລາຄາຄຳຮູບປະພັນ 1 ບາດ ປັດຈຸບັນ
   SLIP_HOURS: 24,                            // ແນບສະລິບໄດ້ພາຍໃນ 24 ຊົ່ວໂມງ ຫຼັງສ້າງລາຍການ
 };
 const STYPE = { DEP: 'ຝາກ', RED: 'ແລກຄຳ', WD: 'ຖອນເງິນ' };
@@ -923,11 +923,11 @@ function saveAuth_(phone, pin, allowNew) {
   const h = pinHash_(p8, pin);
   if (mine.length && mine[0].pin !== h) {
     cache.put(key, String(fails + 1), 900); loginFail_();
-    throw new Error('PIN ບໍ່ຖືກຕ້ອງ (ເບີນີ້ມີບັນຊີອອມແລ້ວ ໃຊ້ PIN ທີ່ຕັ້ງຄັ້ງທຳອິດ)');
+    throw new Error('PIN ບໍ່ຖືກຕ້ອງ (ເບີນີ້ມີບັນຊີແລ້ວ ໃຊ້ PIN ທີ່ຕັ້ງຄັ້ງທຳອິດ)');
   }
   if (!mine.length && !allowNew) {
     cache.put(key, String(fails + 1), 900); loginFail_();
-    throw new Error('ບໍ່ພົບບັນຊີອອມຂອງເບີນີ້');
+    throw new Error('ບໍ່ພົບບັນຊີຂອງເບີນີ້');
   }
   cache.remove(key);
   return { all: all, mine: mine, hash: h };
@@ -971,8 +971,8 @@ function saveDeposit_(b) {
     const ref = saveRef_(), bal = saveBalance_(a.mine);
     if (bal.balance + bal.pending + amount > ref.cap) {
       const room = Math.max(0, Math.floor((ref.cap - bal.balance - bal.pending) / SAVE.STEP) * SAVE.STEP);
-      throw new Error('ຍອດອອມສູງສຸດບໍ່ເກີນລາຄາຄຳ 1 ບາດ (' + ref.cap.toLocaleString('en-US') + ' ກີບ) · ຕອນນີ້ຝາກເພີ່ມໄດ້ອີກ ' +
-        room.toLocaleString('en-US') + ' ກີບ' + (room < SAVE.MIN ? ' — ແລກເປັນຄຳກ່ອນ ແລ້ວຄ່ອຍອອມຕໍ່' : ''));
+      throw new Error('ຍອດເງິນສູງສຸດບໍ່ເກີນລາຄາຄຳ 1 ບາດ (' + ref.cap.toLocaleString('en-US') + ' ກີບ) · ຕອນນີ້ຝາກເພີ່ມໄດ້ອີກ ' +
+        room.toLocaleString('en-US') + ' ກີບ' + (room < SAVE.MIN ? ' — ແລກເປັນຄຳກ່ອນ ແລ້ວຄ່ອຍຝາກຕໍ່' : ''));
     }
     const id = saveNewId_(a.all), token = Utilities.getUuid().replace(/-/g, '');
     const row = new Array(SHEAD.length).fill('');
@@ -1009,7 +1009,7 @@ function saveSlip_(b) {
   sh.getRange(t.row, SCOL['ສະລິບ']).setValue(file.getUrl());
   stamp_(sh.getRange(t.row, SCOL['ເວລາແນບສະລິບ']));
   sh.getRange(t.row, SCOL['ສະຖານະ']).setValue(SSTATUS.DEP_CHECK);
-  saveNotify_('ອອມຄຳ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
+  saveNotify_('ບັນຊີເງິນເກົ່າ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
     '\nຍອດຝາກ: ' + t.amount.toLocaleString('en-US') + ' ກີບ\nສະລິບ: ' + file.getUrl() +
     '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + SAVE.SHEET + '" ເປັນ "' + SSTATUS.DEP_OK + '"');
   return savePublic_(saveFind_(b.id, b.t));
@@ -1025,7 +1025,7 @@ function saveRedeem_(b) {
     const ref = saveRef_(), bal = saveBalance_(a.mine);
     const item = ref.items.find(i => i.id === b.item);
     if (!item) throw new Error('ບໍ່ພົບລາຍການຄຳນີ້');
-    if (item.price > bal.balance) throw new Error('ຍອດອອມບໍ່ພໍ: ' + item.name + ' ລາຄາ ' + item.price.toLocaleString('en-US') +
+    if (item.price > bal.balance) throw new Error('ຍອດເງິນບໍ່ພໍ: ' + item.name + ' ລາຄາ ' + item.price.toLocaleString('en-US') +
       ' ກີບ · ຍອດທີ່ຢືນຢັນແລ້ວ ' + bal.balance.toLocaleString('en-US') + ' ກີບ');
     const id = saveNewId_(a.all), token = Utilities.getUuid().replace(/-/g, '');
     const last = a.mine[a.mine.length - 1];
@@ -1036,8 +1036,8 @@ function saveRedeem_(b) {
     row[SCOL['ລາຍການຄຳ'] - 1] = item.name; row[SCOL['ນ້ຳໜັກ (g)'] - 1] = item.grams;
     row[SCOL['ສະຖານະ'] - 1] = SSTATUS.RED_WAIT; row[SCOL['token'] - 1] = token; row[SCOL['pin'] - 1] = a.hash;
     saveSheet_().appendRow(row);
-    saveNotify_('ອອມຄຳ: ລູກຄ້າແລກເປັນຄຳ\n\nເລກລາຍການ: ' + id + '\nລູກຄ້າ: ' + last.name + ' ' + last.phone +
-      '\nລາຍການ: ' + item.name + '\nລາຄາ ณ ເວລາແລກ: ' + item.price.toLocaleString('en-US') + ' ກີບ (ຫັກຈາກຍອດອອມແລ້ວ)' +
+    saveNotify_('ບັນຊີເງິນເກົ່າ: ລູກຄ້າແລກເປັນຄຳ\n\nເລກລາຍການ: ' + id + '\nລູກຄ້າ: ' + last.name + ' ' + last.phone +
+      '\nລາຍການ: ' + item.name + '\nລາຄາ ณ ເວລາແລກ: ' + item.price.toLocaleString('en-US') + ' ກີບ (ຫັກຈາກຍອດເງິນແລ້ວ)' +
       '\n\nລູກຄ້າມາຮັບທີ່ຮ້ານ ແລ້ວປ່ຽນສະຖານະເປັນ "' + SSTATUS.RED_DONE + '"');
     return { tx: savePublic_(saveRows_().find(x => x.id === id)), t: token, balance: bal.balance - item.price };
   } finally {
@@ -1067,8 +1067,8 @@ function saveWithdraw_(b) {
     row[SCOL['ສະຖານະ'] - 1] = SSTATUS.WD_WAIT; row[SCOL['ຮັບເງິນຄືນທາງ'] - 1] = how;
     row[SCOL['token'] - 1] = token; row[SCOL['pin'] - 1] = a.hash;
     saveSheet_().appendRow(row);
-    saveNotify_('ອອມຄຳ: ລູກຄ້າຂໍຖອນເງິນ\n\nເລກລາຍການ: ' + id + '\nລູກຄ້າ: ' + last.name + ' ' + last.phone +
-      '\nຫັກຈາກຍອດອອມ: ' + amount.toLocaleString('en-US') + ' ກີບ\nຄ່າທຳນຽມ: ' + SAVE.FEE.toLocaleString('en-US') +
+    saveNotify_('ບັນຊີເງິນເກົ່າ: ລູກຄ້າຂໍຖອນເງິນ\n\nເລກລາຍການ: ' + id + '\nລູກຄ້າ: ' + last.name + ' ' + last.phone +
+      '\nຫັກຈາກຍອດເງິນ: ' + amount.toLocaleString('en-US') + ' ກີບ\nຄ່າທຳນຽມ: ' + SAVE.FEE.toLocaleString('en-US') +
       ' ກີບ\nຕ້ອງຈ່າຍໃຫ້ລູກຄ້າ: ' + (amount - SAVE.FEE).toLocaleString('en-US') + ' ກີບ\nທາງ: ' + how +
       '\n\nຈ່າຍແລ້ວ ປ່ຽນສະຖານະເປັນ "' + SSTATUS.WD_DONE + '"');
     return { tx: savePublic_(saveRows_().find(x => x.id === id)), balance: bal.balance - amount };
@@ -1084,7 +1084,7 @@ function saveNotify_(body) {
 }
 
 
-// ---------- ໂປຣໄຟລ໌ລູກຄ້າ (ເບີໂທ + PIN): ບິນສັ່ງຊື້ ແລະ ບັນຊີອອມ ໃນບ່ອນດຽວ ----------
+// ---------- ໂປຣໄຟລ໌ລູກຄ້າ (ເບີໂທ + PIN): ບິນສັ່ງຊື້ ແລະ ບັນຊີເງິນເກົ່າ ໃນບ່ອນດຽວ ----------
 // ຄຳຂໍລຶບບັນຊີ (ແອັບ ແລະ ໜ້າ delete-account.html): ກວດເບີໂທ + PIN ກ່ອນ ແລ້ວບັນທຶກໃນຊີດ ແລະ ແຈ້ງແອັດມິນ
 // ແອັດມິນລຶບຂໍ້ມູນສ່ວນຕົວ (ບ້ານ ເມືອງ ແຂວງ ວັນເກີດ ຮູບ PIN) ພາຍໃນ 30 ມື້ ເກັບໄວ້ແຕ່ຂໍ້ມູນບິນທີ່ຕ້ອງເກັບຕາມກົດໝາຍ
 function deleteRequest_(b) {
@@ -1121,7 +1121,7 @@ function profile_(b) {
     });
   }
   orders.reverse();
-  // ບັນຊີອອມ
+  // ບັນຊີເງິນເກົ່າ
   let savings = null, name = orders.length ? orders[0].name : '';
   const mine = saveRows_().filter(t => phone8_(t.phone) === p8 && t.pin === h);
   if (mine.length) {
