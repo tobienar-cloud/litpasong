@@ -512,7 +512,10 @@ function resetStart_(b) {
   resetPut_({ rid: rid, p8: p8, code: code, sh: sha_(secret), status: 'wait', created: Date.now(), dev: String(b.devName || '').slice(0, 30) });
   const acc = accountOf_(p8);
   resetLog_([acc.phone || p8, acc.name, code, acc.n ? 'ຂໍຕັ້ງ PIN ໃໝ່' : 'ຂໍຕັ້ງ PIN ໃໝ່ (ບໍ່ພົບບັນຊີ)', '']);
-  whatsapp_('🔑 ມີຄຳຂໍຕັ້ງ PIN ໃໝ່ ' + code + '\nກວດ ແລະ ອະນຸມັດໃນ litpasong.com/staff.html');
+  const rmsg = '🔑 ມີຄຳຂໍຕັ້ງ PIN ໃໝ່ ' + code + '\nກວດ ແລະ ອະນຸມັດໃນ litpasong.com/staff.html';
+  whatsapp_(rmsg);
+  mailAdmin_('🔑 ຄຳຂໍຕັ້ງ PIN ໃໝ່ ' + code, rmsg + '\n\nເບີ: ' + (acc.phone || p8) + (acc.name ? '\nຊື່: ' + acc.name : '') +
+    '\nໃຫ້ໂທຫາລູກຄ້າເບີນີ້ ຖາມລະຫັດ ' + code + ' ໃຫ້ຕົງກັນກ່ອນອະນຸມັດ');
   return { rid: rid, secret: secret, code: code, minutes: RESET.MIN };
 }
 
@@ -652,7 +655,9 @@ function staffPickup_(b) {
     const nc = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
     nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + 'ມອບຄຳໂດຍ ' + staff + ' ' + when);
     SpreadsheetApp.flush();
-    whatsapp_('✅ ມອບຄຳແລ້ວ: ' + f.r[COL['ເລກບິນ'] - 1] + '\nໂດຍ ' + staff + ' ' + when);
+    const dmsg = '✅ ມອບຄຳແລ້ວ: ' + f.r[COL['ເລກບິນ'] - 1] + '\nໂດຍ ' + staff + ' ' + when;
+    whatsapp_(dmsg);
+    mailAdmin_('✅ ມອບຄຳແລ້ວ ' + f.r[COL['ເລກບິນ'] - 1], dmsg);
     return { staff: staff, order: staffView_(staffFind_(b.bill)) };
   } finally { lock.releaseLock(); }
 }
@@ -754,7 +759,10 @@ function notify_(o, slipUrl, late) {
   if (to) { try { MailApp.sendEmail(to, 'ບິນໃໝ່ ' + o.bill + ' ລໍຖ້າກວດເງິນ', body); } catch (err) {} }
 }
 
+// ແຈ້ງເຕືອນແອັດມິນສັ້ນໆ: ສົ່ງ Telegram (ຖ້າຕັ້ງແລ້ວ) ແລະ WhatsApp CallMeBot (ຖ້າມີກະແຈ)
+// ຂໍ້ຄວາມສັ້ນມີແຕ່ເລກບິນ/ລະຫັດ ບໍ່ມີຊື່ ເບີ ຍອດເງິນ ເພາະສົ່ງຜ່ານບໍລິການພາຍນອກ
 function whatsapp_(text) {
+  telegram_(text);
   const key = PropertiesService.getScriptProperties().getProperty('CALLMEBOT_APIKEY');
   if (!key || !CFG.ADMIN_WHATSAPP) return 'no key';
   const url = 'https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(CFG.ADMIN_WHATSAPP) +
@@ -763,6 +771,47 @@ function whatsapp_(text) {
     const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
     return r.getResponseCode() + ' ' + r.getContentText().slice(0, 200);
   } catch (err) { return String(err); }
+}
+
+// ອີເມວຫາແອັດມິນ (Gmail ເຈົ້າຂອງຊີດ ຫຼື CFG.NOTIFY_EMAIL)
+function mailAdmin_(subject, body) {
+  const to = CFG.NOTIFY_EMAIL || Session.getEffectiveUser().getEmail();
+  if (to) { try { MailApp.sendEmail(to, subject, body); } catch (err) {} }
+}
+
+// ---------- Telegram ----------
+// Script properties: TELEGRAM_TOKEN (ຈາກ @BotFather) ແລະ TELEGRAM_CHAT (ຕັ້ງເອງດ້ວຍ telegramSetup)
+function telegram_(text) {
+  const pr = PropertiesService.getScriptProperties();
+  const token = pr.getProperty('TELEGRAM_TOKEN'), chat = pr.getProperty('TELEGRAM_CHAT');
+  if (!token || !chat) return 'no telegram';
+  try {
+    const r = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ chat_id: chat, text: text, disable_web_page_preview: true })
+    });
+    return r.getResponseCode() + ' ' + r.getContentText().slice(0, 200);
+  } catch (err) { return String(err); }
+}
+
+// ຕັ້ງ Telegram: ສົ່ງ /start ຫາບອທຂອງຮ້ານກ່ອນ ແລ້ວເລືອກ telegramSetup ກົດ Run
+function telegramSetup() {
+  const pr = PropertiesService.getScriptProperties();
+  const token = pr.getProperty('TELEGRAM_TOKEN');
+  if (!token) { Logger.log('ຍັງບໍ່ມີ TELEGRAM_TOKEN ໃນ Script properties'); return; }
+  const r = JSON.parse(UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/getUpdates', { muteHttpExceptions: true }).getContentText());
+  if (!r.ok) { Logger.log('TOKEN ບໍ່ຖືກ: ' + JSON.stringify(r).slice(0, 200)); return; }
+  const m = (r.result || []).map(u => u.message || u.my_chat_member).filter(x => x && x.chat).pop();
+  if (!m) { Logger.log('ຍັງບໍ່ເຫັນຂໍ້ຄວາມ: ເປີດບອທໃນ Telegram ກົດ Start ຫຼື ພິມ /start ແລ້ວ Run ໃໝ່'); return; }
+  pr.setProperty('TELEGRAM_CHAT', String(m.chat.id));
+  Logger.log('ຕັ້ງແລ້ວ TELEGRAM_CHAT = ' + m.chat.id + ' (' + (m.chat.first_name || m.chat.title || '') + ')');
+  Logger.log(telegram_('✅ ເຊື່ອມ Telegram ກັບລະບົບ ຮ້ານຄຳ ລິດປະສົງ ສຳເລັດ'));
+}
+
+// ທົດສອບອີເມວ: ເລືອກ testEmail ແລ້ວກົດ Run
+function testEmail() {
+  mailAdmin_('ທົດສອບແຈ້ງເຕືອນ ຮ້ານຄຳ ລິດປະສົງ', 'ທົດສອບແຈ້ງເຕືອນທາງອີເມວ ✅');
+  Logger.log('ສົ່ງໄປ ' + (CFG.NOTIFY_EMAIL || Session.getEffectiveUser().getEmail()));
 }
 
 // ທົດສອບ WhatsApp: ເລືອກຟັງຊັນ testWhatsApp ແລ້ວກົດ Run
