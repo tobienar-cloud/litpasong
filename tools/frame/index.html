@@ -103,7 +103,7 @@ let busy=false;
 
 const overlay=new Image();
 const overlayReady=new Promise(r=>{overlay.onload=r;overlay.onerror=r;});
-overlay.src='overlay-3x4.png';
+overlay.src='overlay-3x4.png?v=3';
 
 function loadImg(file){
   return new Promise((res,rej)=>{
