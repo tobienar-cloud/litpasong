@@ -1192,10 +1192,10 @@ function profile_(b) {
 // ຕິດຕັ້ງຄັ້ງດຽວ: ເລືອກຟັງຊັນ installBackup ແລ້ວກົດ Run (ອະນຸຍາດສິດ Google Drive)
 // ທຸກມື້ເວລາ 23:00 ຈະເກັບໄຟລ໌ຊີດນີ້ເປັນໄຟລ໌ Excel (.xlsx) ໄວ້ໃນໂຟນເດີ "ສຳຮອງຂໍ້ມູນ Litpasong" ໃນ Drive
 // ເປັນ .xlsx (ບໍ່ແມ່ນ Google Sheet) ເພື່ອບໍ່ໃຫ້ສັບສົນກັບຊີດຕົວຈິງ ແລະ ບໍ່ມີ Apps Script ຕິດມາ (Toby 27/11/2026)
-// ເກັບໄວ້ 30 ມື້ລ່າສຸດ ໄຟລ໌ເກົ່າກວ່ານັ້ນຍ້າຍໄປຖັງຂີ້ເຫຍື້ອ (ກູ້ຄືນໄດ້ອີກ 30 ມື້)
+// ເກັບໄວ້ແຕ່ 2 ໄຟລ໌ລ່າສຸດ (ມື້ນີ້ ແລະ ມື້ວານ) ໄຟລ໌ເກົ່າກວ່ານັ້ນຍ້າຍໄປຖັງຂີ້ເຫຍື້ອ ບໍ່ໃຫ້ລົກ (Toby 1/12/2026)
 // ກູ້ຂໍ້ມູນ: ເປີດໄຟລ໌ສຳຮອງຂອງມື້ທີ່ຕ້ອງການ ແລ້ວກັອບປີ້ແຖວທີ່ຕ້ອງການກັບມາ
 // =====================================================================
-const BACKUP = { FOLDER: 'ສຳຮອງຂໍ້ມູນ Litpasong', KEEP_DAYS: 30, HOUR: 23 };
+const BACKUP = { FOLDER: 'ສຳຮອງຂໍ້ມູນ Litpasong', KEEP: 2, HOUR: 23 };
 
 function installBackup() {
   ScriptApp.getProjectTriggers()
@@ -1222,17 +1222,14 @@ function dailyBackup() {
   const folder = it.hasNext() ? it.next() : DriveApp.createFolder(BACKUP.FOLDER);
   const name = 'ສຳຮອງ ' + ss.getName() + ' ' + Utilities.formatDate(new Date(), CFG.TZ, 'yyyy-MM-dd HHmm');
   folder.createFile(xlsxBlob_(ss.getId(), name));
-  const cutoff = Date.now() - BACKUP.KEEP_DAYS * 86400000;
-  const files = folder.getFiles();
+  const files = folder.getFiles(), list = [];
   while (files.hasNext()) {
     const f = files.next();
-    if (f.getName().indexOf('ສຳຮອງ ') !== 0) continue;
-    if (f.getDateCreated().getTime() < cutoff) { f.setTrashed(true); continue; }
-    // ສຳເນົາແບບເກົ່າທີ່ເປັນ Google Sheet: ປ່ຽນເປັນ .xlsx ຊື່ດຽວກັນ ແລ້ວຍ້າຍຕົວເກົ່າໄປຖັງຂີ້ເຫຍື້ອ (ຂໍ້ມູນບໍ່ຫາຍ)
-    if (f.getMimeType() === MimeType.GOOGLE_SHEETS) {
-      try { folder.createFile(xlsxBlob_(f.getId(), f.getName())); f.setTrashed(true); } catch (e) { /* ລອງໃໝ່ຮອບໜ້າ */ }
-    }
+    if (f.getName().indexOf('ສຳຮອງ ') === 0) list.push(f);
   }
+  // ລຽງໃໝ່ສຸດກ່ອນ ເກັບໄວ້ BACKUP.KEEP ໄຟລ໌ ທີ່ເຫຼືອຍ້າຍໄປຖັງຂີ້ເຫຍື້ອ (ກູ້ຄືນໄດ້ອີກ 30 ມື້ໃນ Drive)
+  list.sort((x, y) => y.getDateCreated().getTime() - x.getDateCreated().getTime());
+  list.slice(BACKUP.KEEP).forEach(f => { try { f.setTrashed(true); } catch (e) {} });
   return name;
 }
 
