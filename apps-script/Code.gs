@@ -1207,6 +1207,27 @@ function installBackup() {
   return name;
 }
 
+// ປິດການສຳຮອງໃນ Drive (Toby 1/12/2026: ບໍ່ຢາກໃຫ້ມີໄຟລ໌ສຳຮອງຂຶ້ນໃນ Google Sheets ເພາະສັບສົນ)
+// ເລືອກ stopDriveBackup ແລ້ວກົດ Run ເທື່ອດຽວ: ລຶບຕົວຕັ້ງເວລາ ແລະ ຍ້າຍໄຟລ໌ສຳຮອງທັງໝົດໄປຖັງຂີ້ເຫຍື້ອ
+// ຖ້າເຜີລຶບຂໍ້ມູນ ໃຫ້ໃຊ້ ໄຟລ໌ → ປະຫວັດເວີຊັນ ໃນ Google Sheet ຫຼື ໄຟລ໌ສຳຮອງໃນ Mac (ທຸກວັນອາທິດ)
+function stopDriveBackup() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'dailyBackup')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  let n = 0;
+  const it = DriveApp.getFoldersByName(BACKUP.FOLDER);
+  while (it.hasNext()) {
+    const folder = it.next(), files = folder.getFiles();
+    while (files.hasNext()) {
+      const f = files.next();
+      if (f.getName().indexOf('ສຳຮອງ ') === 0) { try { f.setTrashed(true); n++; } catch (e) {} }
+    }
+    try { folder.setTrashed(true); } catch (e) {}
+  }
+  Logger.log('ປິດການສຳຮອງໃນ Drive ແລ້ວ · ຍ້າຍໄຟລ໌ໄປຖັງຂີ້ເຫຍື້ອ ' + n + ' ໄຟລ໌');
+  return n;
+}
+
 // ສົ່ງອອກ Google Sheet ເປັນໄຟລ໌ .xlsx
 function xlsxBlob_(id, name) {
   const r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + id + '/export?format=xlsx', {
