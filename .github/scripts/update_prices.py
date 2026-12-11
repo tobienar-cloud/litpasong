@@ -94,8 +94,23 @@ def record_history(prices, day):
     return True
 
 
+def payload_rows():
+    """Rows sent by the Google Sheet itself (Apps Script SitePush.gs) when a price is edited.
+    Reading them from the event avoids the few minutes of cache on the published CSV."""
+    raw = os.environ.get("PRICES_ROWS", "").strip()
+    if not raw or raw == "null":
+        return None
+    rows = json.loads(raw)
+    if not isinstance(rows, list):
+        sys.exit("client_payload.rows is not a list")
+    return [[str(c) for c in row] for row in rows if isinstance(row, list)]
+
+
 def main():
-    prices = read_prices(fetch_rows())
+    rows = payload_rows()
+    if rows is not None:
+        print("Prices from the sheet's edit event")
+    prices = read_prices(rows if rows is not None else fetch_rows())
     now = datetime.now(timezone(timedelta(hours=7)))  # Asia/Vientiane
     if record_history(prices, now.strftime("%Y-%m-%d")):
         print("prices.json updated")

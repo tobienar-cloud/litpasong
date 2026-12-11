@@ -5,6 +5,8 @@ on:
     - cron: "35 3-8 * * *"   # 10:35-15:35 Vientiane, only commits if prices changed
     - cron: "5 16 * * *"     # 23:05 Vientiane, keeps the day's last price for the chart
   workflow_dispatch:
+  repository_dispatch:
+    types: [price-edited]   # sent by the Google Sheet (apps-script/SitePush.gs) right after a price edit
 permissions:
   contents: write
   pages: write
@@ -19,6 +21,7 @@ jobs:
         env:
           SCHEDULE: ${{ github.event.schedule }}
           SHEET_CSV_URL: ${{ secrets.SHEET_CSV_URL }}
+          PRICES_ROWS: ${{ toJson(github.event.client_payload.rows) }}
         run: python3 .github/scripts/update_prices.py
       - name: Commit and push
         id: push
