@@ -12,28 +12,30 @@
 :root{
   --red:#c8142a; --red-deep:#7e0816; --gold:#f0b92b; --gold-soft:#ffe27a; --cream:#fff6e6;
   --up:#36c463; --down:#ff5a5a; --flat:#d8c7b8;
+  --safe-x:3vw; --safe-y:3.2vh; /* ຂອບປອດໄພ ກັນທີວີຕັດຂອບຈໍ (overscan) — ປັບໄດ້ດ້ວຍ ?safe=4 */
   --display:"Noto Serif Lao","Noto Sans Lao Looped",serif;
   --body:"Noto Sans Lao Looped","Noto Sans Lao",system-ui,sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:#3d040b;color:var(--cream);font-family:var(--body);cursor:none}
-body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);height:100vh;
+body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);height:100vh;padding:var(--safe-y) var(--safe-x);
   background:radial-gradient(120% 90% at 50% 0%,#a10f22 0%,#5e0612 60%,#3d040b 100%)}
 .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 
 /* ແຖບເທິງ */
-.top{display:flex;align-items:center;gap:1.4vw;padding:1vw 2.2vw;border-bottom:.25vw solid var(--gold);background:rgba(0,0,0,.18)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:1.4vw;padding:.8vw 1.6vw;border-bottom:.25vw solid var(--gold);background:rgba(0,0,0,.18);border-radius:1vw 1vw 0 0}
+.top .brand{display:flex;align-items:center;gap:1.2vw;min-width:0}
 .top img{width:5.2vw;height:5.2vw;border-radius:50%;box-shadow:0 0 0 .2vw var(--gold)}
 .top .name{display:grid;line-height:1.15}
 .top .name b{font-family:var(--display);font-size:2.6vw;color:var(--gold-soft)}
 .top .name span{font-size:1.15vw;letter-spacing:.3vw;color:#f3d9b5}
-.top .title{margin-left:auto;text-align:right;line-height:1.2}
-.top .title b{display:block;font-family:var(--display);font-size:2.3vw}
-.top .title span{font-size:1.25vw;color:#f3d9b5}
-.clock{font-size:2.4vw;font-weight:800;color:var(--gold-soft);padding-left:1.6vw;border-left:.15vw solid rgba(240,185,43,.5)}
+.top .title{text-align:center;line-height:1.2;color:#fff}
+.top .title b{display:block;font-family:var(--display);font-size:2.6vw}
+.top .title .when{display:flex;align-items:center;justify-content:center;gap:1vw;font-size:1.3vw;color:#f3d9b5}
+.clock{font-size:1.9vw;font-weight:800;color:var(--gold-soft);padding-left:1vw;border-left:.15vw solid rgba(240,185,43,.5)}
 
 /* ຕາຕະລາງລາຄາ */
-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.4vw;padding:1.3vw 2.2vw;min-height:0}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.4vw;padding:1.2vw 0;min-height:0}
 .panel{display:grid;grid-template-rows:auto 1fr 1fr;gap:.9vw;min-height:0;
   border:.18vw solid rgba(240,185,43,.55);border-radius:1.2vw;padding:1vw;background:rgba(0,0,0,.2)}
 .panel h2{display:flex;align-items:baseline;gap:1vw;font-family:var(--display);font-size:2.4vw;color:var(--gold-soft)}
@@ -71,21 +73,21 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.4vw;pa
 @keyframes flash{0%{box-shadow:0 0 0 .4vw var(--gold-soft)}100%{box-shadow:0 0 0 0 transparent}}
 
 /* ແຖບລຸ່ມ */
-.foot{display:flex;align-items:center;gap:1.6vw;padding:.8vw 2.2vw;background:var(--gold);color:var(--red-deep);font-weight:800}
+.foot{display:flex;align-items:center;gap:1.6vw;padding:.7vw 1.6vw;background:var(--gold);color:var(--red-deep);font-weight:800;border-radius:0 0 1vw 1vw}
 .foot .tick{flex:1;overflow:hidden;white-space:nowrap;font-size:1.45vw}
 .foot .tick span{display:inline-block;padding-left:100%;animation:tick 38s linear infinite}
 @keyframes tick{to{transform:translateX(-100%)}}
 .foot .upd{font-size:1.15vw;text-align:right;line-height:1.25}
 .foot .web{font-family:var(--display);font-size:1.9vw}
-.stale{position:fixed;inset:auto 2.2vw 5.6vw auto;background:#000c;color:#fff;font-size:1.1vw;padding:.4vw .8vw;border-radius:.5vw}
+.stale{position:fixed;inset:auto calc(var(--safe-x) + 1vw) calc(var(--safe-y) + 5vw) auto;background:#000c;color:#fff;font-size:1.1vw;padding:.4vw .8vw;border-radius:.5vw}
 </style>
 </head>
 <body>
 <header class="top">
-  <img src="img/logo-round.png" alt="">
-  <div class="name"><b>ຮ້ານຄຳ ລິດປະສົງ</b><span>LITPASONG JEWELRY</span></div>
-  <div class="title"><b>ລາຄາຄຳມື້ນີ້</b><span id="date"></span></div>
-  <div class="clock num" id="clock"></div>
+  <div class="brand"><img src="img/logo-round.png" alt="">
+  <div class="name"><b>ຮ້ານຄຳ ລິດປະສົງ</b><span>LITPASONG JEWELRY</span></div></div>
+  <div class="title"><b>ລາຄາຄຳມື້ນີ້</b><div class="when"><span id="date"></span><span class="clock num" id="clock"></span></div></div>
+  <div></div>
 </header>
 
 <main>
@@ -113,6 +115,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.4vw;pa
 <div class="stale" id="stale" hidden>ກຳລັງເຊື່ອມຕໍ່ລາຄາລ່າສຸດ…</div>
 
 <script>
+(function(){var q=new URLSearchParams(location.search).get('safe');if(q!==null&&!isNaN(+q)){document.documentElement.style.setProperty('--safe-x',(+q)+'vw');document.documentElement.style.setProperty('--safe-y',(+q*1.07)+'vh');}})();
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwZGKzQiZDxkUevDo-4PY_Xt5TtnErjBkAryQ8Sb8N1cwv67FImKLI7E33VxF4jfO361g/exec';
 const $ = id => document.getElementById(id);
 const fmt = n => Math.round(n).toLocaleString('en-US');
