@@ -71,6 +71,13 @@ input[type=range]{width:100%;accent-color:var(--red)}
 
   <section class="opts">
     <div class="row">
+      <label for="frameSel">ເລືອກກອບ<small>ກອບຮີວິວ: ສຳລັບຮູບລູກຄ້າຢືນໜ້າຮ້ານ</small></label>
+      <select id="frameSel" style="font:inherit;font-size:15px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#fff;max-width:55%">
+        <option value="overlay-3x4.png?v=4">ກອບລູກຄ້າ (ເດີມ)</option>
+        <option value="overlay-review-3x4.png?v=1">ກອບຮີວິວໜ້າຮ້ານ</option>
+      </select>
+    </div>
+    <div class="row">
       <label for="beauty">ໂທນສະຫວ່າງ ຜິວນຽນ<small>ເຮັດໃຫ້ໜ້າລູກຄ້າສະຫວ່າງ ຜິວນຽນຂຶ້ນ</small></label>
       <span class="switch"><input id="beauty" type="checkbox" checked><span></span></span>
     </div>
@@ -102,8 +109,12 @@ let sources=[];           // original File objects
 let busy=false;
 
 const overlay=new Image();
-const overlayReady=new Promise(r=>{overlay.onload=r;overlay.onerror=r;});
-overlay.src='overlay-3x4.png?v=4';
+let overlayReady;
+function loadOverlay(src){overlayReady=new Promise(r=>{overlay.onload=r;overlay.onerror=r;});overlay.src=src;}
+const frameSel=document.getElementById('frameSel');
+try{const saved=localStorage.getItem('lp_frame');if(saved&&[...frameSel.options].some(o=>o.value===saved))frameSel.value=saved;}catch(e){}
+loadOverlay(frameSel.value);
+frameSel.addEventListener('change',()=>{try{localStorage.setItem('lp_frame',frameSel.value);}catch(e){}loadOverlay(frameSel.value);if(typeof sources!=='undefined'&&sources.length)processAll();});
 
 function loadImg(file){
   return new Promise((res,rej)=>{
