@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ຮ້ານຄຳ ລິດປະສົງ</title>
+<meta name="description" content="ລາຄາຄຳມື້ນີ້ ແລະ ຊື້ຄຳ ຮ້ານຄຳ ລິດປະສົງ ຕະຫຼາດຫຼັກ 3 ທ່າແຂກ">
+<link rel="manifest" href="manifest-app.webmanifest">
+<meta name="theme-color" content="#b50f22">
+<link rel="icon" href="img/app/shop-icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="img/app/shop-apple-touch.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ລິດປະສົງ">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao+Looped:wght@500;600;800&family=Noto+Serif+Lao:wght@800&display=swap">
+<style>
+:root{
+  --red:#d31a2e; --deep:#ad1024; --gold:#f0b92b; --gold-soft:#ffe27a; --ink:#2b1315; --muted:#6e5250;
+  --body:"Noto Sans Lao Looped","Noto Sans Lao",system-ui,sans-serif;
+  --display:"Noto Serif Lao","Noto Sans Lao Looped",serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{min-height:100dvh;font-family:var(--body);color:#fff;background:#b50f22;
+  padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  -webkit-user-select:none;user-select:none}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:#b50f22 url(img/app/bg-stars.jpg) center top/cover no-repeat}
+a{color:inherit;text-decoration:none}
+.num{font-variant-numeric:tabular-nums}
+main{max-width:520px;margin:0 auto}
+
+/* ຫົວໜ້າ */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 4px 0}
+.top h1{margin:0;font:800 30px/1.35 var(--display);color:var(--gold-soft);text-shadow:0 2px 8px rgba(0,0,0,.25)}
+.top img{width:50px;height:50px;border-radius:50%;box-shadow:0 0 0 2px var(--gold),0 4px 12px rgba(0,0,0,.3);flex:none}
+.date{margin:0 4px;font:600 14px/1.6 var(--body);opacity:.92}
+
+/* ວິດເຈັດ */
+.wg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.w{position:relative;overflow:hidden;display:block;border-radius:22px;padding:15px;min-height:150px;color:var(--ink);background:#fff;box-shadow:0 8px 22px rgba(60,0,10,.28);transition:transform .12s}
+.w:active{transform:scale(.97)}
+.w .h{font:800 17px/1.5 var(--body)}
+.w .k{font:600 13px/1.5 var(--body);color:var(--muted)}
+.w .ico{position:absolute;left:15px;bottom:14px;width:42px;height:42px}
+.wide{grid-column:1/-1;min-height:0}
+.price .c{font:600 13.5px/1.5 var(--body);color:var(--muted)}
+.price .v{font:800 clamp(34px,10vw,42px)/1.25 var(--display);color:var(--deep);margin:8px 0 2px}
+.price .v small{font:600 15px var(--body);color:var(--muted);margin-left:6px}
+.price .s{display:flex;gap:22px;margin-top:10px;padding-top:10px;border-top:1px solid #f1dcd3}
+.price .s div{font:600 13px/1.5 var(--body);color:var(--muted)}
+.price .s b{display:block;font:800 17px/1.4 var(--body);color:var(--ink)}
+.gold{background:linear-gradient(160deg,#fff1c2,var(--gold));color:#4a2a00}
+.gold .k{color:#6b4a10}
+.photo{background:#5a0c14 url(img/app/w-products.jpg) center/cover;color:#fff}
+.photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 35%,rgba(0,0,0,.65))}
+.photo .h{position:absolute;left:15px;bottom:12px;z-index:1}
+.call{display:flex;align-items:center;gap:14px;min-height:0;padding:14px 16px}
+.call .ico{position:static;width:44px;height:44px;flex:none;border-radius:14px;background:#e8f6ea;color:#1f8a3a;padding:9px}
+.call .h{flex:1}
+
+/* ແຖບລຸ່ມ */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:space-around;
+  padding:8px max(6px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px));
+  background:rgba(110,5,18,.62);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid rgba(255,226,122,.35)}
+nav a{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:72px;padding:4px 0;font:600 12px/1.4 var(--body);color:rgba(255,255,255,.72)}
+nav a[aria-current="page"]{color:var(--gold-soft)}
+nav svg{width:26px;height:26px}
+
+/* ໜ້າເປີດແອັບ */
+#splash{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#b50f22 url(img/app/bg-stars.jpg) center/cover;transition:opacity .35s}
+#splash img{width:170px;height:170px;filter:drop-shadow(0 8px 22px rgba(0,0,0,.4));animation:pop .7s cubic-bezier(.2,.9,.3,1.2) both}
+#splash.out{opacity:0;pointer-events:none}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){#splash img{animation:none}.w{transition:none}}
+</style>
+</head>
+<body>
+<div id="splash" hidden><img src="img/app/logo-round-360.png" alt="ຮ້ານຄຳ ລິດປະສົງ"></div>
+
+<main>
+  <header class="top">
+    <h1>ລິດປະສົງ</h1>
+    <img src="img/app/logo-round-360.png" alt="ໂລໂກ້ຮ້ານຄຳ ລິດປະສົງ">
+  </header>
+  <p class="date" id="today">&nbsp;</p>
+
+  <section class="wg">
+    <a class="w wide price" href="index.html#price" aria-label="ລາຄາຄຳມື້ນີ້">
+      <div class="c" id="stamp">ຂາຍ ຄຳແທ່ງ 1 ບາດ</div>
+      <div class="v num"><span data-p="bar_sell">–</span><small>ກີບ</small></div>
+      <div class="s">
+        <div>ຂາຍ ຄຳຮູບປະພັນ<b class="num" data-p="baht1">–</b></div>
+        <div>ຮັບຊື້ ຄຳແທ່ງ<b class="num" data-p="buy_bar_max">–</b></div>
+      </div>
+    </a>
+
+    <a class="w gold" href="my.html">
+      <div class="h">ຄຳຂອງຂ້ອຍ</div>
+      <div class="k" id="me-k">ເບິ່ງບິນ ແລະ ຄຳທີ່ຊື້</div>
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18l3-8h10l3 8z"/><path d="M8 10l2-5h4l2 5"/></svg>
+    </a>
+    <a class="w" href="order.html">
+      <div class="h">ຊື້ຄຳ</div>
+      <div class="k">ເລີ່ມ 1 ຫຸນ</div>
+      <svg class="ico" style="color:var(--red)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2 11H5z"/><path d="M8 9V7a4 4 0 0 1 8 0v2"/></svg>
+    </a>
+    <a class="w photo" href="index.html#products"><div class="h">ສິນຄ້າໃນຮ້ານ</div></a>
+    <a class="w" href="https://www.google.com/maps/dir/?api=1&amp;destination=17.39071,104.82948" target="_blank" rel="noopener">
+      <div class="h">ແຜນທີ່ຮ້ານ</div>
+      <div class="k">ຕະຫຼາດຫຼັກ 3 ທ່າແຂກ</div>
+      <svg class="ico" style="color:#1f8a3a" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+    </a>
+    <a class="w wide call" href="https://wa.me/8562097170747" target="_blank" rel="noopener">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>
+      <div class="h">ທັກຫາຮ້ານ WhatsApp<div class="k num">020 9717 0747</div></div>
+    </a>
+  </section>
+</main>
+
+<nav aria-label="ເມນູຫຼັກ">
+  <a href="home.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>ໜ້າຫຼັກ</a>
+  <a href="order.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2 11H5z"/><path d="M8 9V7a4 4 0 0 1 8 0v2"/></svg>ຊື້ຄຳ</a>
+  <a href="my.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18l3-8h10l3 8z"/><path d="M8 10l2-5h4l2 5"/></svg>ຄຳຂອງຂ້ອຍ</a>
+  <a href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9l1-5h14l1 5"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg>ຮ້ານ</a>
+</nav>
+
+<script>
+(function(){
+  // ໜ້າເປີດແອັບ 1 ວິນາທີ ຄັ້ງທຳອິດທີ່ເປີດໃນແຕ່ລະຮອບ
+  var sp=document.getElementById('splash'),seen=false;
+  try{seen=sessionStorage.getItem('lps-splash')==='1';sessionStorage.setItem('lps-splash','1');}catch(e){}
+  if(!seen){sp.hidden=false;setTimeout(function(){sp.classList.add('out');setTimeout(function(){sp.hidden=true;},400);},1000);}
+
+  // ວັນທີພາສາລາວ ຕາມເວລາລາວ
+  var D=['ວັນອາທິດ','ວັນຈັນ','ວັນອັງຄານ','ວັນພຸດ','ວັນພະຫັດ','ວັນສຸກ','ວັນເສົາ'],
+      M=['ມັງກອນ','ກຸມພາ','ມີນາ','ເມສາ','ພຶດສະພາ','ມິຖຸນາ','ກໍລະກົດ','ສິງຫາ','ກັນຍາ','ຕຸລາ','ພະຈິກ','ທັນວາ'];
+  function lao(){var p={};new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Vientiane',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',weekday:'short',hour12:false}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value;});return p;}
+  var t=lao(),wd=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(t.weekday);
+  document.getElementById('today').textContent=D[wd]+' '+t.day+' '+M[t.month-1]+' '+t.year;
+
+  // ຊື່ລູກຄ້າທີ່ເຄີຍເຂົ້າສູ່ລະບົບໃນເຄື່ອງນີ້
+  try{var me=JSON.parse(localStorage.getItem('lps-me')||'null');if(me&&me.name)document.getElementById('me-k').textContent='ສະບາຍດີ '+me.name;}catch(e){}
+
+  // ລາຄາ: ສະແດງລາຄາທີ່ບັນທຶກໄວ້ກ່ອນ ແລ້ວດຶງລາຄາສົດ
+  var U='https://script.google.com/macros/s/AKfycbwZGKzQiZDxkUevDo-4PY_Xt5TtnErjBkAryQ8Sb8N1cwv67FImKLI7E33VxF4jfO361g/exec';
+  var stamp=document.getElementById('stamp');
+  function fmt(v){return Number(v).toLocaleString('en-US');}
+  function show(p,label){Object.keys(p).forEach(function(k){document.querySelectorAll('[data-p="'+k+'"]').forEach(function(el){el.textContent=fmt(p[k]);});});if(label)stamp.textContent=label;}
+  try{var c=JSON.parse(localStorage.getItem('lps-home-prices')||'null');if(c)show(c.p,c.label);}catch(e){}
+  fetch('prices.json?h='+Math.floor(Date.now()/36e5),{cache:'no-cache'}).then(function(r){return r.json();}).then(function(j){
+    var r=j.rows&&j.rows[j.rows.length-1];if(!r)return;
+    if(stamp.dataset.live)return;
+    var d=r[0].split('-');
+    show({baht1:r[1],bar_sell:r[2],buy_bar_max:r[4]},'ຂາຍ ຄຳແທ່ງ 1 ບາດ · ລາຄາວັນທີ '+d[2]+'/'+d[1]+'/'+d[0]);
+  }).catch(function(){});
+  var busy=false;
+  function live(){
+    if(busy||document.hidden)return;busy=true;
+    fetch(U+'?action=items',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+      var p={};(j&&j.ok&&j.items||[]).forEach(function(i){var v=Number(i.price);if(!(v>0))return;if(i.id==='1 ບາດ')p.baht1=v;if(i.id==='ລາຄາຂາຍຄຳແທ່ງ 1 ບາດ')p.bar_sell=v;});
+      var b=Number(j&&j.buy&&j.buy.buy_bar_max);if(b>0)p.buy_bar_max=b;
+      if(!p.bar_sell)return;
+      var n=lao(),label='ຂາຍ ຄຳແທ່ງ 1 ບາດ · ລາຄາລ່າສຸດ '+n.hour+':'+n.minute+' ໂມງ';
+      stamp.dataset.live='1';show(p,label);
+      try{localStorage.setItem('lps-home-prices',JSON.stringify({p:p,label:'ຂາຍ ຄຳແທ່ງ 1 ບາດ · ບັນທຶກໄວ້ '+n.day+'/'+n.month+' '+n.hour+':'+n.minute}));}catch(e){}
+    }).catch(function(){}).then(function(){busy=false;});
+  }
+  live();setInterval(live,60000);document.addEventListener('visibilitychange',live);
+})();
+</script>
+</body>
+</html>
