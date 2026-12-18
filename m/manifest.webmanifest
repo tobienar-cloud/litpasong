@@ -1,0 +1,17 @@
+{
+  "name": "ຮ້ານຄຳ ລິດປະສົງ",
+  "short_name": "ລິດປະສົງ",
+  "description": "ລາຄາຄຳມື້ນີ້ ແລະ ຊື້ຄຳ ຮ້ານຄຳ ລິດປະສົງ",
+  "id": "/m/",
+  "start_url": "/m/",
+  "scope": "/m/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "lo",
+  "background_color": "#b50f22",
+  "theme_color": "#b50f22",
+  "icons": [
+    { "src": "/img/app/shop-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/app/shop-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
