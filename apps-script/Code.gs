@@ -118,6 +118,14 @@ function doPost(e) {
     if (body.action === 'history') return json_({ ok: true, orders: history_(body) });
     if (body.action === 'profile') return json_(Object.assign({ ok: true }, profile_(body)));
     if (body.action === 'register') return json_(Object.assign({ ok: true }, register_(body)));
+    if (body.action === 'receipt_add') return json_(Object.assign({ ok: true }, receiptAdd_(body)));
+    if (body.action === 'receipt_list') return json_(Object.assign({ ok: true }, receiptList_(body)));
+    if (body.action === 'receipt_get') return json_(Object.assign({ ok: true }, receiptGet_(body)));
+    if (body.action === 'receipt_del') return json_(Object.assign({ ok: true }, receiptDel_(body)));
+    if (body.action === 'staff_member') return json_(Object.assign({ ok: true }, staffMember_(body)));
+    if (body.action === 'staff_points_add') return json_(Object.assign({ ok: true }, staffPointsAdd_(body)));
+    if (body.action === 'staff_points_redeem') return json_(Object.assign({ ok: true }, staffPointsRedeem_(body)));
+    if (body.action === 'staff_cash') return json_(Object.assign({ ok: true }, staffCash_(body)));
     if (body.action === 'reset_start') return json_(Object.assign({ ok: true }, resetStart_(body)));
     if (body.action === 'reset_status') return json_(Object.assign({ ok: true }, resetStatus_(body)));
     if (body.action === 'reset_finish') return json_(Object.assign({ ok: true }, resetFinish_(body)));
@@ -1221,6 +1229,199 @@ function register_(b) {
   } finally { lock.releaseLock(); }
 }
 
+// ---------- ກວດ PIN ລູກຄ້າ (ສະມາຊິກ, ບິນ ຫຼື ບັນຊີອອມເງິນ) ----------
+function custAuth_(phone, pin) {
+  const p8 = phone8_(phone); pin = String(pin || '');
+  if (p8.length < 8 || !/^[0-9]{6}$/.test(pin)) throw new Error('ກະລຸນາເຂົ້າສູ່ລະບົບໃໝ່');
+  const cache = CacheService.getScriptCache(), key = 'fail_' + p8;
+  if (Number(cache.get(key) || 0) >= 5) throw new Error('ໃສ່ PIN ຜິດຫຼາຍເທື່ອ ກະລຸນາລໍຖ້າ 15 ນາທີ');
+  const known = knownPin_(p8);
+  if (!known || known !== pinHash_(p8, pin)) { cache.put(key, String(Number(cache.get(key) || 0) + 1), 900); throw new Error('ບໍ່ພົບບັນຊີ ຫຼື PIN ບໍ່ຖືກຕ້ອງ'); }
+  return p8;
+}
+
+// ---------- ແຕ້ມສະສົມ: ຊື້ຄຳຄົບ 2 ສະຫຼຶງ (7.5 g) ຮັບຂອງລາງວັນ (21/12/2026) ----------
+// ນັບ: ບິນອອມເປັນນ້ຳໜັກທີ່ຈ່າຍແລ້ວ + ເງິນອອມທີ່ແລກເປັນຄຳ (ອັດຕະໂນມັດ) + ຊື້ໜ້າຮ້ານ (ພະນັກງານສະແກນ QR ສະມາຊິກ ແລ້ວເພີ່ມ)
+// ແລກລາງວັນແລ້ວ ຫັກ 7.5 g (ເລີ່ມນັບໃໝ່). ປ່ຽນຂອງລາງວັນ: Script properties ຊື່ REWARD_PRIZE
+const POINTS = { SHEET: 'ແຕ້ມສະສົມ', GOAL: 7.5, START: new Date('2026-12-21T00:00:00+07:00'), PRIZE: 'ຂອງລາງວັນໂລໂກ້ຮ້ານ (ຈອກເກັບອຸນຫະພູມ ຫຼື ເສື້ອກັນລົມ)' };
+const PHEAD = ['ເວລາ', 'ເບີໂທ', 'ຊື່ລູກຄ້າ', 'ປະເພດ', 'ນ້ຳໜັກ (g)', 'ອ້າງອີງ / ໝາຍເຫດ', 'ພະນັກງານ'];
+function pointsSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(POINTS.SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(POINTS.SHEET);
+    sh.getRange(1, 1, 1, PHEAD.length).setValues([PHEAD]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function prize_() { return PropertiesService.getScriptProperties().getProperty('REWARD_PRIZE') || POINTS.PRIZE; }
+function memberKey_() {
+  const props = PropertiesService.getScriptProperties();
+  let k = props.getProperty('MEMBER_KEY');
+  if (!k) { k = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('MEMBER_KEY', k); }
+  return k;
+}
+function memberSig_(p8) {
+  return Utilities.computeHmacSha256Signature(p8, memberKey_()).slice(0, 5).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('').toUpperCase();
+}
+function memberCode_(p8) { return 'LPM-' + p8 + '-' + memberSig_(p8); }
+function memberFromCode_(code) {
+  const m = /LPM-(\d{8})-([0-9A-F]{10})/i.exec(String(code || ''));
+  if (!m || memberSig_(m[1]) !== m[2].toUpperCase()) throw new Error('QR ນີ້ບໍ່ແມ່ນບັດສະມາຊິກຂອງຮ້ານ');
+  return m[1];
+}
+const r3_ = x => Math.round(x * 1000) / 1000;
+function pointsOf_(p8) {
+  const after = d => d instanceof Date && d.getTime() >= POINTS.START.getTime();
+  const log = [];
+  const sh = orders_(), last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, HEAD.length).getValues().forEach(r => {
+    const st = r[COL['ສະຖານະ'] - 1];
+    if (phone8_(r[COL['ເບີໂທ'] - 1]) === p8 && (st === STATUS.READY || st === STATUS.DONE) && after(r[COL['ເວລາສັ່ງ'] - 1]))
+      log.push({ at: r[COL['ເວລາສັ່ງ'] - 1], type: 'ອອມເປັນນ້ຳໜັກ', grams: Number(r[COL['ນ້ຳໜັກ (g)'] - 1]) || 0, ref: r[COL['ເລກບິນ'] - 1] });
+  });
+  saveRows_().forEach(t => {
+    if (phone8_(t.phone) === p8 && t.type === STYPE.RED && t.status !== SSTATUS.CANCEL && after(t.time))
+      log.push({ at: t.time, type: 'ແລກເງິນອອມເປັນຄຳ', grams: Number(t.grams) || 0, ref: t.id });
+  });
+  const ps = pointsSheet_(), pl = ps.getLastRow();
+  if (pl > 1) ps.getRange(2, 1, pl - 1, PHEAD.length).getValues().forEach(r => {
+    if (phone8_(r[1]) === p8) log.push({ at: r[0], type: String(r[3]), grams: Number(r[4]) || 0, ref: String(r[5] || '') });
+  });
+  log.sort((a, b) => (a.at instanceof Date ? a.at.getTime() : 0) - (b.at instanceof Date ? b.at.getTime() : 0));
+  const grams = r3_(log.reduce((a, x) => a + x.grams, 0));
+  const fmt = d => (d instanceof Date) ? Utilities.formatDate(d, CFG.TZ, 'dd/MM/yyyy') : String(d || '');
+  return { grams: grams, goal: POINTS.GOAL, prize: prize_(), ready: grams + 1e-9 >= POINTS.GOAL,
+    log: log.slice(-30).reverse().map(x => ({ at: fmt(x.at), type: x.type, grams: r3_(x.grams), ref: x.ref })) };
+}
+function staffMemberView_(p8) {
+  const acc = accountOf_(p8);
+  return { phone: acc.phone || p8, name: acc.name, points: pointsOf_(p8), code: memberCode_(p8) };
+}
+function staffMember_(b) {
+  const staff = staffAuth_(b.pin);
+  return { staff: staff, member: staffMemberView_(memberFromCode_(b.code)) };
+}
+function staffPointsAdd_(b) {
+  const staff = staffAuth_(b.pin), p8 = memberFromCode_(b.code);
+  const g = r3_(Number(b.grams));
+  if (!(g > 0 && g <= 150)) throw new Error('ນ້ຳໜັກບໍ່ຖືກຕ້ອງ (0 – 150 ກຣາມ)');
+  const acc = accountOf_(p8);
+  pointsSheet_().appendRow([new Date(), "'" + (acc.phone || p8), acc.name, 'ຊື້ໜ້າຮ້ານ', g, text_(b.ref, 80), staff]);
+  return { staff: staff, member: staffMemberView_(p8) };
+}
+function staffPointsRedeem_(b) {
+  const staff = staffAuth_(b.pin), p8 = memberFromCode_(b.code);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const pt = pointsOf_(p8);
+    if (!pt.ready) throw new Error('ສະສົມຍັງບໍ່ຄົບ ' + POINTS.GOAL + ' ກຣາມ');
+    const acc = accountOf_(p8);
+    pointsSheet_().appendRow([new Date(), "'" + (acc.phone || p8), acc.name, 'ແລກຂອງລາງວັນ', -POINTS.GOAL, prize_(), staff]);
+    whatsapp_('🎁 ແລກຂອງລາງວັນ: ' + acc.name + ' ' + (acc.phone || p8) + '\nໂດຍ ' + staff);
+  } finally { lock.releaseLock(); }
+  return { staff: staff, member: staffMemberView_(p8) };
+}
+
+// ---------- ລູກຄ້າຈ່າຍເງິນສົດທີ່ຮ້ານ: ພະນັກງານສະແກນ QR ບິນ (LPS-) ຫຼື ລາຍການຝາກ (SAV-) ແລ້ວຢືນຢັນ ----------
+const CASH_BILL_MIN = 30; // ບິນອອມເປັນນ້ຳໜັກ ຮັບເງິນສົດໄດ້ພາຍໃນ 30 ນາທີຫຼັງສ້າງ (ລາຄາຂອງບິນ)
+function staffCash_(b) {
+  const staff = staffAuth_(b.pin);
+  const id = String(b.id || '').trim().toUpperCase();
+  const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (/^LPS-/.test(id)) {
+      const f = staffFind_(id);
+      const st = String(f.r[COL['ສະຖານະ'] - 1]);
+      if (st !== STATUS.WAIT_PAY && st !== STATUS.WAIT_CHECK) throw new Error('ບິນນີ້ຮັບເງິນບໍ່ໄດ້ ສະຖານະ: ' + st);
+      const made = f.r[COL['ເວລາສັ່ງ'] - 1];
+      if (made instanceof Date && Date.now() - made.getTime() > CASH_BILL_MIN * 60000) throw new Error('ບິນນີ້ສ້າງເກີນ ' + CASH_BILL_MIN + ' ນາທີແລ້ວ ລາຄາອາດປ່ຽນ ໃຫ້ລູກຄ້າສ້າງບິນໃໝ່');
+      f.sh.getRange(f.row, COL['ສະຖານະ']).setValue(STATUS.READY);
+      stamp_(f.sh.getRange(f.row, COL['ເວລາຢືນຢັນເງິນ']));
+      const nc = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
+      nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + 'ຈ່າຍເງິນສົດທີ່ຮ້ານ ຮັບໂດຍ ' + staff + ' ' + when);
+      SpreadsheetApp.flush();
+      whatsapp_('💵 ຮັບເງິນສົດ: ' + id + ' ' + Number(f.r[COL['ຍອດໂອນ (ກີບ)'] - 1]).toLocaleString('en-US') + ' ກີບ\nໂດຍ ' + staff);
+      return { staff: staff, kind: 'bill', order: staffView_(staffFind_(id)) };
+    }
+    if (/^SAV-/.test(id)) {
+      const t = saveRows_().find(x => String(x.id).toUpperCase() === id);
+      if (!t) throw new Error('ບໍ່ພົບລາຍການ ' + id);
+      if (t.type !== STYPE.DEP || (t.status !== SSTATUS.DEP_WAIT && t.status !== SSTATUS.DEP_CHECK)) throw new Error('ລາຍການນີ້ຮັບເງິນບໍ່ໄດ້ ສະຖານະ: ' + t.status);
+      if (b.check) return { staff: staff, kind: 'save', save: { id: t.id, name: t.name, phone: t.phone, amount: t.amount, status: t.status } };
+      const sh = saveSheet_();
+      sh.getRange(t.row, SCOL['ສະຖານະ']).setValue(SSTATUS.DEP_OK);
+      stamp_(sh.getRange(t.row, SCOL['ເວລາຢືນຢັນ']));
+      const nc = sh.getRange(t.row, SCOL['ໝາຍເຫດແອັດມິນ']);
+      nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + 'ຈ່າຍເງິນສົດທີ່ຮ້ານ ຮັບໂດຍ ' + staff + ' ' + when);
+      SpreadsheetApp.flush();
+      whatsapp_('💵 ຮັບເງິນສົດ (ອອມເປັນເງິນ): ' + id + ' ' + t.amount.toLocaleString('en-US') + ' ກີບ · ' + t.name + '\nໂດຍ ' + staff);
+      return { staff: staff, kind: 'save', save: { id: t.id, name: t.name, phone: t.phone, amount: t.amount, status: SSTATUS.DEP_OK } };
+    }
+    throw new Error('ເລກລາຍການບໍ່ຖືກຕ້ອງ (LPS-… ຫຼື SAV-…)');
+  } finally { lock.releaseLock(); }
+}
+
+// ---------- ໃບເສັດຂອງລູກຄ້າ: ຖ່າຍຮູບເກັບໄວ້ໃນແອັບ (ຂາຍ ຫຼື ປ່ຽນຄຳ ບໍ່ຕ້ອງເອົາໃບເສັດມາ) ----------
+const RECEIPT = { SHEET: 'ໃບເສັດລູກຄ້າ', FOLDER: 'ໃບເສັດລູກຄ້າ Litpasong', MAX: 300 };
+const RHEAD = ['ເວລາ', 'ເບີໂທ', 'ຊື່ລູກຄ້າ', 'ໝາຍເຫດ', 'ຮູບ', 'fileId', 'ລຶບແລ້ວ'];
+function receiptSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(RECEIPT.SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(RECEIPT.SHEET);
+    sh.getRange(1, 1, 1, RHEAD.length).setValues([RHEAD]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df');
+    sh.setFrozenRows(1); sh.hideColumns(6);
+  }
+  return sh;
+}
+function receiptRows_(p8) {
+  const sh = receiptSheet_(), last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, RHEAD.length).getValues().map((r, i) => ({ row: i + 2, at: r[0], phone: r[1], note: r[3], fileId: r[5], del: r[6] }))
+    .filter(x => phone8_(x.phone) === p8 && !x.del);
+}
+function receiptAdd_(b) {
+  const p8 = custAuth_(b.phone, b.pin);
+  const img = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(b.image || ''));
+  if (!img) throw new Error('ກະລຸນາເລືອກຮູບໃບເສັດ');
+  const bytes = Utilities.base64Decode(img[3]);
+  if (bytes.length > CFG.MAX_IMAGE_BYTES) throw new Error('ຮູບໃຫຍ່ເກີນໄປ');
+  if (receiptRows_(p8).length >= RECEIPT.MAX) throw new Error('ເກັບໃບເສັດໄດ້ສູງສຸດ ' + RECEIPT.MAX + ' ໃບ ກະລຸນາລຶບໃບເກົ່າກ່ອນ');
+  limit_('rcp_' + p8, 30, 3600, 'ເພີ່ມໃບເສັດຫຼາຍເກີນໄປ ກະລຸນາລໍຖ້າ 1 ຊົ່ວໂມງ');
+  const it = DriveApp.getFoldersByName(RECEIPT.FOLDER);
+  const fd = it.hasNext() ? it.next() : DriveApp.createFolder(RECEIPT.FOLDER);
+  const now = new Date();
+  const file = fd.createFile(Utilities.newBlob(bytes, img[1], p8 + '-' + Utilities.formatDate(now, CFG.TZ, 'yyyyMMdd-HHmmss') + '.jpg'));
+  const acc = accountOf_(p8);
+  receiptSheet_().appendRow([now, "'" + (acc.phone || p8), acc.name, text_(b.note, 120), file.getUrl(), file.getId(), '']);
+  return receiptList_(b);
+}
+function receiptList_(b) {
+  const p8 = custAuth_(b.phone, b.pin);
+  const fmt = d => (d instanceof Date) ? Utilities.formatDate(d, CFG.TZ, 'dd/MM/yyyy HH:mm') : String(d || '');
+  return { receipts: receiptRows_(p8).reverse().map(x => ({ id: x.fileId, at: fmt(x.at), note: String(x.note || '') })) };
+}
+function receiptGet_(b) {
+  const p8 = custAuth_(b.phone, b.pin);
+  const x = receiptRows_(p8).find(r => r.fileId === String(b.id || ''));
+  if (!x) throw new Error('ບໍ່ພົບໃບເສັດ');
+  const blob = DriveApp.getFileById(x.fileId).getBlob();
+  return { image: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+}
+function receiptDel_(b) {
+  const p8 = custAuth_(b.phone, b.pin);
+  const x = receiptRows_(p8).find(r => r.fileId === String(b.id || ''));
+  if (!x) throw new Error('ບໍ່ພົບໃບເສັດ');
+  receiptSheet_().getRange(x.row, 7).setValue(Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'));
+  try { DriveApp.getFileById(x.fileId).setTrashed(true); } catch (e) {}
+  return receiptList_(b);
+}
+
 function profile_(b) {
   const p8 = phone8_(b.phone), pin = String(b.pin || '');
   if (p8.length < 8 || !/^[0-9]{4,6}$/.test(pin)) throw new Error('ກະລຸນາໃສ່ເບີໂທ ແລະ PIN 6 ຕົວເລກ');
@@ -1256,7 +1457,7 @@ function profile_(b) {
     throw new Error('ບໍ່ພົບບັນຊີ ກວດເບີໂທ ແລະ PIN ອີກຄັ້ງ · ຍັງບໍ່ເປັນສະມາຊິກ ກົດ ສະໝັກສະມາຊິກໃໝ່');
   }
   cache.remove(key);
-  return { name: name, orders: orders, savings: savings, alerts: deviceSeen_(p8, b.dev, b.devName) };
+  return { name: name, orders: orders, savings: savings, alerts: deviceSeen_(p8, b.dev, b.devName), points: pointsOf_(p8), member: memberCode_(p8) };
 }
 
 

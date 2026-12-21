@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="img/app/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ພະນັກງານ">
-<title>ມອບຄຳ · ພະນັກງານ ລິດປະສົງ</title>
+<title>ພະນັກງານ ລິດປະສົງ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao+Looped:wght@400;600;800&family=Noto+Serif+Lao:wght@700;800&display=swap">
 <style>
@@ -66,7 +66,7 @@ dd.big{font-size:20px;color:var(--maroon)}
 </head>
 <body>
 <header><div class="wrap">
-  <div style="display:flex;gap:12px;align-items:center"><img src="img/logo-round.png" alt=""><div><h1>ມອບຄຳໃຫ້ລູກຄ້າ</h1><small id="who-staff">ສຳລັບພະນັກງານຮ້ານ</small></div></div>
+  <div style="display:flex;gap:12px;align-items:center"><img src="img/logo-round.png" alt=""><div><h1>ພະນັກງານ ລິດປະສົງ</h1><small id="who-staff">ສຳລັບພະນັກງານຮ້ານ</small></div></div>
   <button class="link" id="logout" hidden>ອອກຈາກລະບົບ</button>
 </div></header>
 
@@ -88,11 +88,12 @@ dd.big{font-size:20px;color:var(--maroon)}
       <div id="rs-list" style="display:grid;gap:10px"></div>
       <div id="rs-err" class="msg bad" hidden></div>
     </div>
-    <button class="btn big" id="scan-btn">📷 ສະແກນ QR ໃບຈອງ</button>
+    <button class="btn big" id="scan-btn">📷 ສະແກນ QR</button>
+    <p class="note" style="text-align:center;margin-top:-6px">ໃບຈອງ (ມອບຄຳ / ຮັບເງິນສົດ) · ບັດສະມາຊິກ (ເພີ່ມແຕ້ມ) · ລາຍການຝາກ SAV (ຮັບເງິນສົດ)</p>
     <div id="cam" hidden><video id="video" playsinline muted></video><div class="frame"></div></div>
     <button class="btn line" id="scan-stop" hidden>ປິດກ້ອງ</button>
     <div class="card">
-      <label for="bill">ຫຼື ພິມເລກບິນ</label>
+      <label for="bill">ຫຼື ພິມເລກບິນ / ເລກ SAV</label>
       <div class="row"><input id="bill" type="text" autocapitalize="characters" placeholder="LPS-20261128-0001" style="flex:2"><button class="btn maroon" id="find-btn" style="flex:1">ຄົ້ນຫາ</button></div>
       <p class="note">ເລກບິນຢູ່ໃຕ້ QR ໃນໃບຈອງຂອງລູກຄ້າ</p>
     </div>
@@ -121,8 +122,40 @@ dd.big{font-size:20px;color:var(--maroon)}
       <label class="check" id="ck-lai"><input type="checkbox" class="ck"> ເກັບຄ່າລາຍທີ່ຮ້ານແລ້ວ (ຄຳຮູບປະພັນ)</label>
     </div>
     <div id="pick-err" class="msg bad" hidden></div>
+    <button class="btn big" id="cash-btn" hidden></button>
+    <div id="cash-err" class="msg bad" hidden></div>
     <button class="btn big maroon" id="pick-btn" disabled>ມອບຄຳແລ້ວ</button>
     <button class="btn line" id="next-btn">ສະແກນບິນອື່ນ</button>
+  </section>
+
+  <!-- ຮັບເງິນສົດ ອອມເປັນເງິນ (SAV) -->
+  <section class="card" id="v-save" hidden>
+    <span class="pill wait">ອອມເປັນເງິນ · ຈ່າຍເງິນສົດ</span>
+    <div class="nm" id="sv-name" style="font-size:21px;font-weight:800"></div>
+    <dl><dt>ເລກລາຍການ</dt><dd id="sv-id"></dd><dt>ເບີໂທ</dt><dd id="sv-phone"></dd><dt>ຮັບເງິນສົດ</dt><dd class="big" id="sv-amt"></dd><dt>ສະຖານະ</dt><dd id="sv-st"></dd></dl>
+    <div id="sv-msg" class="msg" hidden></div>
+    <button class="btn big maroon" id="sv-btn">💵 ຮັບເງິນສົດແລ້ວ</button>
+    <button class="btn line" id="sv-next">ສະແກນລາຍການອື່ນ</button>
+  </section>
+
+  <!-- ບັດສະມາຊິກ: ເພີ່ມນ້ຳໜັກສະສົມ / ແລກຂອງລາງວັນ -->
+  <section class="card" id="v-member" hidden>
+    <span class="pill ready">ບັດສະມາຊິກ</span>
+    <div><div class="nm" id="m-name" style="font-size:21px;font-weight:800"></div><div class="note" id="m-phone"></div></div>
+    <div style="display:grid;gap:6px">
+      <div style="display:flex;justify-content:space-between"><span class="note">ສະສົມແລ້ວ</span><b id="m-have" style="color:var(--maroon)"></b></div>
+      <div style="height:12px;border-radius:6px;background:#f3e4dc;overflow:hidden"><div id="m-bar" style="height:100%;background:var(--gold);width:0"></div></div>
+      <p class="note" id="m-note"></p>
+    </div>
+    <div id="m-ready" class="msg good" hidden></div>
+    <button class="btn big maroon" id="m-redeem" hidden>🎁 ມອບຂອງລາງວັນແລ້ວ</button>
+    <label>ລູກຄ້າຊື້ຄຳໜ້າຮ້ານ ນ້ຳໜັກເທົ່າໃດ?</label>
+    <div id="m-weights" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+    <div class="row"><input id="m-g" type="text" inputmode="decimal" placeholder="ຫຼື ພິມກຣາມ ເຊັ່ນ 3.75"></div>
+    <input id="m-ref" type="text" placeholder="ເລກໃບເສັດ (ບໍ່ບັງຄັບ)">
+    <div id="m-err" class="msg bad" hidden></div>
+    <button class="btn big" id="m-add" disabled>ເພີ່ມນ້ຳໜັກສະສົມ</button>
+    <button class="btn line" id="m-next">ສະແກນລາຍການອື່ນ</button>
   </section>
 
   <section id="v-done" hidden style="display:grid;gap:14px">
@@ -145,9 +178,9 @@ async function post(params) {
   if (!j.ok) throw new Error(j.error || 'ເກີດຂໍ້ຜິດພາດ');
   return j;
 }
-function show(id) { ['v-login','v-scan','v-order','v-done'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); }
+function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); }
 function err(id, t) { $(id).textContent = t || ''; $(id).hidden = !t; }
-function billFrom(text) { const m = /LPS-\d{8}-\d{4}/i.exec(String(text || '')); return m ? m[0].toUpperCase() : ''; }
+function billFrom(text) { const m = /(LPS|SAV)-\d{8}-\d{4}|LPM-\d{8}-[0-9A-F]{10}/i.exec(String(text || '')); return m ? m[0].toUpperCase() : ''; }
 const kip = n => Number(n || 0).toLocaleString('en-US') + ' ກີບ';
 const grams = g => (Math.round(Number(g) * 1000) / 1000) + ' ກຣາມ';
 
@@ -174,6 +207,8 @@ $('logout').onclick = () => { clearInterval(rsTimer); $('rs-card').hidden = true
 async function lookup(bill) {
   stopCam(); err('scan-err');
   if (!bill) return err('scan-err', 'ບໍ່ພົບເລກບິນ ກວດອີກຄັ້ງ (ຕົວຢ່າງ LPS-20261128-0001)');
+  if (/^LPM-/.test(bill)) return memberOpen(bill);
+  if (/^SAV-/.test(bill)) return saveOpen(bill);
   $('find-btn').disabled = true;
   try { const j = await post({ action: 'staff_lookup', bill }); render(j.order); }
   catch (e) { show('v-scan'); err('scan-err', e.message); }
@@ -208,6 +243,9 @@ function render(o) {
   document.querySelectorAll('.ck').forEach(c => { c.checked = false; c.disabled = !ready; });
   $('o-checks').hidden = !ready; $('pick-btn').hidden = !ready;
   $('pick-btn').textContent = 'ມອບຄຳແລ້ວ';
+  const waiting = o.status === ST.WAIT_PAY || o.status === ST.WAIT_CHECK;
+  cashArm = false; $('cash-btn').hidden = !waiting; $('cash-btn').disabled = false; err('cash-err');
+  $('cash-btn').textContent = '💵 ລູກຄ້າຈ່າຍເງິນສົດ ' + kip(o.total) + ' ແລ້ວ';
   err('pick-err'); updateBtn(); show('v-order');
 }
 function updateBtn() {
@@ -227,6 +265,84 @@ $('pick-btn').onclick = async () => {
     show('v-done');
   } catch (e) { err('pick-err', e.message); $('pick-btn').disabled = false; armed = false; $('pick-btn').textContent = 'ມອບຄຳແລ້ວ'; }
 };
+// ---- ຮັບເງິນສົດທີ່ຮ້ານ (ບິນ LPS) ----
+let cashArm = false;
+$('cash-btn').onclick = async () => {
+  if (!cashArm) { cashArm = true; $('cash-btn').textContent = 'ກົດອີກເທື່ອ: ຢືນຢັນຮັບເງິນສົດ ' + kip(ORDER.total); return; }
+  $('cash-btn').disabled = true; err('cash-err');
+  try { const j = await post({ action: 'staff_cash', id: ORDER.bill }); render(j.order); }
+  catch (e) { err('cash-err', e.message); $('cash-btn').disabled = false; cashArm = false; }
+};
+
+// ---- ອອມເປັນເງິນ ຈ່າຍເງິນສົດ (SAV) ----
+let SAVE_ID = '', svArm = false;
+async function saveOpen(id) {
+  try {
+    const j = await post({ action: 'staff_cash', id, check: true });
+    SAVE_ID = id; svArm = false;
+    $('sv-name').textContent = j.save.name || '—'; $('sv-id').textContent = j.save.id; $('sv-phone').textContent = j.save.phone;
+    $('sv-amt').textContent = kip(j.save.amount); $('sv-st').textContent = j.save.status;
+    $('sv-msg').hidden = true; $('sv-btn').hidden = false; $('sv-btn').disabled = false; $('sv-btn').textContent = '💵 ຮັບເງິນສົດ ' + kip(j.save.amount) + ' ແລ້ວ';
+    show('v-save');
+  } catch (e) { show('v-scan'); err('scan-err', e.message); }
+}
+$('sv-btn').onclick = async () => {
+  if (!svArm) { svArm = true; $('sv-btn').textContent = 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນຮັບເງິນ'; return; }
+  $('sv-btn').disabled = true;
+  try {
+    const j = await post({ action: 'staff_cash', id: SAVE_ID });
+    $('sv-st').textContent = j.save.status; $('sv-btn').hidden = true;
+    $('sv-msg').className = 'msg good'; $('sv-msg').textContent = '✓ ຮັບເງິນແລ້ວ ຍອດເຂົ້າບັນຊີອອມຂອງລູກຄ້າທັນທີ'; $('sv-msg').hidden = false;
+  } catch (e) { $('sv-msg').className = 'msg bad'; $('sv-msg').textContent = e.message; $('sv-msg').hidden = false; $('sv-btn').disabled = false; svArm = false; }
+};
+$('sv-next').onclick = () => { $('bill').value = ''; show('v-scan'); };
+
+// ---- ບັດສະມາຊິກ ----
+const W = [['1 ຫຸນ',0.375],['2 ຫຸນ',0.75],['3 ຫຸນ',1.125],['5 ຫຸນ',1.875],['1 ສະຫຼຶງ',3.75],['2 ສະຫຼຶງ',7.5],['1 ບາດ',15],['2 ບາດ',30],['5 ບາດ',75]];
+let MEM = null, memG = 0, memArm = false, rdArm = false;
+function laoW(g) {
+  let hun = Math.round(g / 0.375 * 100) / 100; if (hun <= 0) return '0';
+  const b = Math.floor(hun / 40 + 1e-9); hun -= b * 40; const sl = Math.floor(hun / 10 + 1e-9); const r = Math.round((hun - sl * 10) * 100) / 100;
+  return [b ? b + ' ບາດ' : '', sl ? sl + ' ສະຫຼຶງ' : '', r ? r + ' ຫຸນ' : ''].filter(Boolean).join(' ');
+}
+$('m-weights').innerHTML = W.map(w => '<button class="btn line" data-g="' + w[1] + '" style="padding:10px 4px;font-size:16px">' + w[0] + '</button>').join('');
+$('m-weights').querySelectorAll('button').forEach(b => b.onclick = () => { $('m-g').value = ''; setG(Number(b.dataset.g)); });
+$('m-g').oninput = () => setG(Number(String($('m-g').value).replace(',', '.')) || 0);
+function setG(g) {
+  memG = g; memArm = false;
+  $('m-weights').querySelectorAll('button').forEach(b => b.className = 'btn ' + (Number(b.dataset.g) === g && !$('m-g').value ? 'maroon' : 'line'));
+  $('m-add').disabled = !(g > 0); $('m-add').textContent = g > 0 ? 'ເພີ່ມ ' + laoW(g) + ' (' + g + ' g)' : 'ເພີ່ມນ້ຳໜັກສະສົມ';
+}
+function memberRender(m) {
+  MEM = m; rdArm = false;
+  const p = m.points, have = Math.max(0, p.grams);
+  $('m-name').textContent = m.name || '(ຍັງບໍ່ມີຊື່)'; $('m-phone').textContent = m.phone;
+  $('m-have').textContent = laoW(have) + ' / ' + laoW(p.goal) + ' (' + have + ' g)';
+  $('m-bar').style.width = Math.min(100, have / p.goal * 100) + '%';
+  $('m-note').textContent = p.ready ? '' : 'ອີກ ' + laoW(Math.max(0, p.goal - have)) + ' ຮັບ ' + p.prize;
+  $('m-ready').hidden = !p.ready; $('m-ready').textContent = '🎁 ຄົບແລ້ວ! ມອບ ' + p.prize;
+  $('m-redeem').hidden = !p.ready; $('m-redeem').disabled = false; $('m-redeem').textContent = '🎁 ມອບຂອງລາງວັນແລ້ວ';
+  $('m-g').value = ''; $('m-ref').value = ''; setG(0); err('m-err');
+}
+async function memberOpen(code) {
+  try { const j = await post({ action: 'staff_member', code }); MEM_CODE = code; memberRender(j.member); show('v-member'); }
+  catch (e) { show('v-scan'); err('scan-err', e.message); }
+}
+let MEM_CODE = '';
+$('m-add').onclick = async () => {
+  if (!memArm) { memArm = true; $('m-add').textContent = 'ກົດອີກເທື່ອ: ຢືນຢັນເພີ່ມ ' + laoW(memG); return; }
+  $('m-add').disabled = true; err('m-err');
+  try { const j = await post({ action: 'staff_points_add', code: MEM_CODE, grams: memG, ref: $('m-ref').value }); memberRender(j.member); $('m-ready').hidden = !j.member.points.ready; if (!j.member.points.ready) { $('m-note').textContent = '✓ ເພີ່ມແລ້ວ · ' + $('m-note').textContent; } }
+  catch (e) { err('m-err', e.message); $('m-add').disabled = false; memArm = false; }
+};
+$('m-redeem').onclick = async () => {
+  if (!rdArm) { rdArm = true; $('m-redeem').textContent = 'ກົດອີກເທື່ອ: ມອບຂອງລາງວັນແລ້ວແທ້'; return; }
+  $('m-redeem').disabled = true;
+  try { const j = await post({ action: 'staff_points_redeem', code: MEM_CODE }); memberRender(j.member); $('m-note').textContent = '✓ ມອບຂອງລາງວັນແລ້ວ ເລີ່ມນັບໃໝ່'; }
+  catch (e) { err('m-err', e.message); $('m-redeem').disabled = false; rdArm = false; }
+};
+$('m-next').onclick = () => { $('bill').value = ''; show('v-scan'); };
+
 const again = () => { history.replaceState(null, '', location.pathname); $('bill').value = ''; show('v-scan'); startCam(); };
 $('next-btn').onclick = () => { history.replaceState(null, '', location.pathname); $('bill').value=''; show('v-scan'); };
 $('done-next').onclick = again;
@@ -280,7 +396,7 @@ async function startCam() {
       if (code && code.data) {
         const b = billFrom(code.data);
         if (b) { if (navigator.vibrate) navigator.vibrate(80); $('bill').value = b; return lookup(b); }
-        err('scan-err', 'QR ນີ້ບໍ່ແມ່ນໃບຈອງຂອງຮ້ານ');
+        err('scan-err', 'QR ນີ້ບໍ່ແມ່ນຂອງຮ້ານ (ໃບຈອງ, ບັດສະມາຊິກ ຫຼື ລາຍການຝາກ)');
       }
     }
     requestAnimationFrame(tick);
