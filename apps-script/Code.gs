@@ -117,6 +117,7 @@ function doPost(e) {
     if (body.action === 'slip') return json_({ ok: true, order: slip_(body) });
     if (body.action === 'history') return json_({ ok: true, orders: history_(body) });
     if (body.action === 'profile') return json_(Object.assign({ ok: true }, profile_(body)));
+    if (body.action === 'register') return json_(Object.assign({ ok: true }, register_(body)));
     if (body.action === 'reset_start') return json_(Object.assign({ ok: true }, resetStart_(body)));
     if (body.action === 'reset_status') return json_(Object.assign({ ok: true }, resetStatus_(body)));
     if (body.action === 'reset_finish') return json_(Object.assign({ ok: true }, resetFinish_(body)));
@@ -217,6 +218,8 @@ function create_(b) {
   const grams = Math.round(item.grams * qty * 1000) / 1000;
   limit_('bill10', CFG.BILLS_PER_10MIN, 600, 'ຕອນນີ້ມີຄົນສັ່ງຫຼາຍ ກະລຸນາລອງໃໝ່ໃນ 10 ນາທີ ຫຼື ທັກແອັດມິນ WhatsApp 020 9717 0747');
   limit_('billp_' + phone8_(phone), CFG.BILLS_PER_PHONE_HOUR, 3600, 'ເບີນີ້ສ້າງບິນຫຼາຍເກີນໄປ ກະລຸນາລໍຖ້າ 1 ຊົ່ວໂມງ ຫຼື ທັກແອັດມິນ WhatsApp 020 9717 0747');
+  const known = knownPin_(phone8_(phone));
+  if (known && known !== pinHash_(phone8_(phone), pin)) throw new Error('PIN ບໍ່ຖືກຕ້ອງ (ເບີນີ້ເປັນສະມາຊິກແລ້ວ ໃຊ້ PIN ເດີມ)');
   const appt = appt_(b.pickDate, b.pickTime);
   if (grams > CFG.MAX_GRAMS + 1e-9) throw new Error('ສັ່ງໄດ້ສູງສຸດ ' + (CFG.MAX_GRAMS / 15) + ' ບາດ (' + CFG.MAX_GRAMS + ' ກຣາມ) ຕໍ່ບິນ ຫຼາຍກວ່ານີ້ກະລຸນາທັກແອັດມິນ');
 
@@ -487,6 +490,8 @@ function accountOf_(p8) {
     if (phone8_(r[COL['ເບີໂທ'] - 1]) === p8) { n++; name = r[COL['ຊື່ລູກຄ້າ'] - 1] || name; phone = String(r[COL['ເບີໂທ'] - 1]).replace(/^'/, ''); }
   });
   saveRows_().forEach(t => { if (phone8_(t.phone) === p8) { n++; name = t.name || name; phone = t.phone || phone; } });
+  const m = memberOf_(p8);
+  if (m) { n++; name = name || m.name; phone = phone || m.phone; }
   return { name: name, phone: phone, n: n };
 }
 function resetGet_(rid) {
@@ -539,7 +544,7 @@ function resetFinish_(b) {
   lock.waitLock(20000);
   try {
     const h = pinHash_(r.p8, pin);
-    [[orders_(), COL['ເບີໂທ'], COL['pin'], HEAD.length], [saveSheet_(), SCOL['ເບີໂທ'], SCOL['pin'], SHEAD.length]].forEach(([sh, pc, hc, w]) => {
+    [[orders_(), COL['ເບີໂທ'], COL['pin'], HEAD.length], [saveSheet_(), SCOL['ເບີໂທ'], SCOL['pin'], SHEAD.length], [memberSheet_(), 3, 4, MHEAD.length]].forEach(([sh, pc, hc, w]) => {
       const last = sh.getLastRow();
       if (last < 2) return;
       const phones = sh.getRange(2, pc, last - 1, 1).getValues();
@@ -980,15 +985,12 @@ function saveAuth_(phone, pin, allowNew) {
     cache.put(key, String(fails + 1), 900); loginFail_();
     throw new Error('ບໍ່ພົບບັນຊີຂອງເບີນີ້');
   }
-  // ເບີທີ່ເຄີຍອອມເປັນນ້ຳໜັກແລ້ວ: ຕ້ອງໃຊ້ PIN ດຽວກັນ
+  // ເບີທີ່ເປັນສະມາຊິກ ຫຼື ເຄີຍອອມເປັນນ້ຳໜັກແລ້ວ: ຕ້ອງໃຊ້ PIN ດຽວກັນ
   if (!mine.length) {
-    const sh = orders_(), last = sh.getLastRow();
-    if (last > 1) {
-      const rows = sh.getRange(2, 1, last - 1, HEAD.length).getValues().filter(r => phone8_(r[COL['ເບີໂທ'] - 1]) === p8);
-      if (rows.length && !rows.some(r => r[COL['pin'] - 1] === h)) {
-        cache.put(key, String(fails + 1), 900); loginFail_();
-        throw new Error('PIN ບໍ່ຖືກຕ້ອງ (ເບີນີ້ມີບັນຊີແລ້ວ ໃຊ້ PIN ດຽວກັບຕອນອອມຄຳ)');
-      }
+    const known = knownPin_(p8);
+    if (known && known !== h) {
+      cache.put(key, String(fails + 1), 900); loginFail_();
+      throw new Error('PIN ບໍ່ຖືກຕ້ອງ (ເບີນີ້ເປັນສະມາຊິກແລ້ວ ໃຊ້ PIN ເດີມ)');
     }
   }
   cache.remove(key);
@@ -1165,6 +1167,60 @@ function deleteRequest_(b) {
   return {};
 }
 
+// ---------- ສະມາຊິກ: ສະໝັກໃນແອັບໄດ້ ໂດຍບໍ່ຕ້ອງອອມຄຳກ່ອນ (21/12/2026) ----------
+const MEMBER = { SHEET: 'ສະມາຊິກ' };
+const MHEAD = ['ວັນທີສະໝັກ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'pin'];
+function memberSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(MEMBER.SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(MEMBER.SHEET);
+    sh.getRange(1, 1, 1, MHEAD.length).setValues([MHEAD]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df');
+    sh.setFrozenRows(1);
+    sh.hideColumns(4);
+  }
+  return sh;
+}
+function memberOf_(p8) {
+  const sh = memberSheet_(), last = sh.getLastRow();
+  if (last < 2) return null;
+  const rows = sh.getRange(2, 1, last - 1, MHEAD.length).getValues();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (phone8_(rows[i][2]) === p8) return { row: i + 2, name: String(rows[i][1]), phone: String(rows[i][2]).replace(/^'/, ''), pin: rows[i][3] };
+  }
+  return null;
+}
+// PIN ຂອງເບີນີ້ (ສະມາຊິກ, ບິນ ຫຼື ບັນຊີອອມເງິນ) ທີ່ມີຢູ່ແລ້ວ; ບໍ່ມີ = ''
+function knownPin_(p8) {
+  const m = memberOf_(p8);
+  if (m && m.pin) return m.pin;
+  const sh = orders_(), last = sh.getLastRow();
+  if (last > 1) {
+    const rows = sh.getRange(2, 1, last - 1, HEAD.length).getValues();
+    for (let i = rows.length - 1; i >= 0; i--) if (phone8_(rows[i][COL['ເບີໂທ'] - 1]) === p8 && rows[i][COL['pin'] - 1]) return rows[i][COL['pin'] - 1];
+  }
+  const sv = saveRows_().filter(t => phone8_(t.phone) === p8 && t.pin);
+  return sv.length ? sv[sv.length - 1].pin : '';
+}
+function register_(b) {
+  loginGate_();
+  const first = text_(b.first, 40), last = text_(b.last, 40), phone = clean_(b.phone, 30), pin = String(b.pin || '');
+  if (!first || !last) throw new Error('ກະລຸນາໃສ່ຊື່ ແລະ ນາມສະກຸນ');
+  if (!/^[0-9+ ()-]{8,20}$/.test(phone) || phone8_(phone).length < 8) throw new Error('ເບີໂທບໍ່ຖືກຕ້ອງ');
+  if (!/^[0-9]{6}$/.test(pin)) throw new Error('ລະຫັດ PIN ຕ້ອງເປັນຕົວເລກ 6 ໂຕ');
+  if (weakPin_(pin, phone, '')) throw new Error('PIN ນີ້ເດົາງ່າຍເກີນໄປ (ເລກຊ້ຳ ເລກລຽງ ຫຼື ທ້າຍເບີໂທ) ກະລຸນາຕັ້ງ PIN ໃໝ່');
+  limit_('reg10', 20, 600, 'ຕອນນີ້ມີຄົນສະໝັກຫຼາຍ ກະລຸນາລອງໃໝ່ໃນ 10 ນາທີ');
+  const p8 = phone8_(phone);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (knownPin_(p8)) throw new Error('ເບີນີ້ເປັນສະມາຊິກແລ້ວ ກົດ ເຂົ້າສູ່ລະບົບ (ລືມ PIN ກົດ ຂໍຕັ້ງ PIN ໃໝ່)');
+    const name = first + ' ' + last;
+    memberSheet_().appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'), name, "'" + phone, pinHash_(p8, pin)]);
+    return { name: name, phone: phone };
+  } finally { lock.releaseLock(); }
+}
+
 function profile_(b) {
   const p8 = phone8_(b.phone), pin = String(b.pin || '');
   if (p8.length < 8 || !/^[0-9]{4,6}$/.test(pin)) throw new Error('ກະລຸນາໃສ່ເບີໂທ ແລະ PIN 6 ຕົວເລກ');
@@ -1192,9 +1248,12 @@ function profile_(b) {
     savings = { balance: bal.balance, pending: bal.pending, perGram: ref.perGram, priceAt: ref.at, cap: ref.cap, count: mine.length };
     name = mine[mine.length - 1].name || name;
   }
-  if (!orders.length && !savings) {
+  const mem = memberOf_(p8);
+  const isMember = !!(mem && mem.pin === h);
+  if (isMember && !name) name = mem.name;
+  if (!orders.length && !savings && !isMember) {
     cache.put(key, String(fails + 1), 900); loginFail_();
-    throw new Error('ບໍ່ພົບຂໍ້ມູນ ກວດເບີໂທ ແລະ PIN ອີກຄັ້ງ (PIN ແມ່ນລະຫັດທີ່ຕັ້ງຕອນສັ່ງຊື້ຄັ້ງທຳອິດ)');
+    throw new Error('ບໍ່ພົບບັນຊີ ກວດເບີໂທ ແລະ PIN ອີກຄັ້ງ · ຍັງບໍ່ເປັນສະມາຊິກ ກົດ ສະໝັກສະມາຊິກໃໝ່');
   }
   cache.remove(key);
   return { name: name, orders: orders, savings: savings, alerts: deviceSeen_(p8, b.dev, b.devName) };
