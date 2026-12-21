@@ -775,7 +775,8 @@ function publicOrder_(o) {
     item: o.item, qty: o.qty, grams: o.grams, price: o.price, total: o.total,
     due: f(o.due), dueMs: (o.due instanceof Date) ? o.due.getTime() : 0, slipAt: f(o.slipAt),
     late: (o.slipAt instanceof Date) && (o.due instanceof Date) && o.slipAt.getTime() > o.due.getTime() + 5 * 60000,
-    status: o.status, appt: o.appt || '', pickup: CFG.PICKUP_MONTHS > 0 ? fd(o.pickup) : 'ບໍ່ຈຳກັດເວລາ', paidAt: f(o.paidAt), doneAt: o.status === STATUS.DONE ? f(o.doneAt) : '',
+    // ເກີນເວລາລັອກລາຄາແລ້ວ ຍັງບໍ່ແນບສະລິບ: ສະແດງ ໝົດເວລາໂອນ (ຍັງແນບສະລິບຊ້າໄດ້ພາຍໃນ 24 ຊົ່ວໂມງ)
+    status: (o.status === STATUS.WAIT_PAY && o.due instanceof Date && Date.now() > o.due.getTime() + 5 * 60000) ? STATUS.EXPIRED : o.status, appt: o.appt || '', pickup: CFG.PICKUP_MONTHS > 0 ? fd(o.pickup) : 'ບໍ່ຈຳກັດເວລາ', paidAt: f(o.paidAt), doneAt: o.status === STATUS.DONE ? f(o.doneAt) : '',
     soldAt: o.status === STATUS.SOLD ? f(o.soldAt) : '', soldPrice: Number(o.soldPrice) || 0,
     jewelry: String(o.item).indexOf('ຮູບປະພັນ') >= 0,
   };
@@ -1030,10 +1031,12 @@ function saveAuth_(phone, pin, allowNew) {
   return { all: all, mine: mine, hash: h };
 }
 
+// ລາຍການຝາກທີ່ບໍ່ໄດ້ໂອນພາຍໃນ 24 ຊົ່ວໂມງ = ໝົດເວລາໂອນ
+function saveExpired_(t) { return t.type === STYPE.DEP && t.status === SSTATUS.DEP_WAIT && t.time instanceof Date && Date.now() - t.time.getTime() > SAVE.SLIP_HOURS * 3600000; }
 function savePublic_(t) {
   const f = d => (d instanceof Date) ? Utilities.formatDate(d, CFG.TZ, 'dd/MM/yyyy HH:mm') : '';
   return { id: t.id, time: f(t.time), type: t.type, amount: t.amount, fee: t.fee, item: t.item || '',
-           grams: t.grams || '', status: t.status, slipAt: f(t.slipAt), okAt: f(t.okAt), payout: t.payout || '',
+           grams: t.grams || '', status: saveExpired_(t) ? 'ໝົດເວລາໂອນ' : t.status, slipAt: f(t.slipAt), okAt: f(t.okAt), payout: t.payout || '',
            name: t.name, timeMs: (t.time instanceof Date) ? t.time.getTime() : 0,
            phone: t.phone.length > 4 ? t.phone.slice(0, -4).replace(/[0-9]/g, '•') + t.phone.slice(-4) : t.phone,
            jewelry: String(t.item || '').indexOf('ຮູບປະພັນ') >= 0, pickup: 'ບໍ່ຈຳກັດເວລາ' };
@@ -1048,7 +1051,7 @@ function saveAccount_(b) {
     cap: ref.cap, perGram: ref.perGram, priceAt: ref.at, feePct: SAVE.FEE_PCT, feeMin: SAVE.FEE_MIN,
     items: ref.items.map(i => ({ id: i.id, name: i.name, grams: i.grams, kind: i.kind, price: i.price })),
     txs: a.mine.slice().reverse().map(t => Object.assign(savePublic_(t),
-      ((t.type === STYPE.DEP && (t.status === SSTATUS.DEP_WAIT || t.status === SSTATUS.DEP_CHECK)) || t.type === STYPE.RED) ? { t: t.token } : {})),
+      ((t.type === STYPE.DEP && (t.status === SSTATUS.DEP_WAIT || t.status === SSTATUS.DEP_CHECK) && !saveExpired_(t)) || t.type === STYPE.RED) ? { t: t.token } : {})),
   };
 }
 
