@@ -204,8 +204,32 @@ function sellGate_() {
 }
 
 // ---------- ສ້າງບິນ (ລັອກລາຄາ) ----------
+// ລູກຄ້າທີ່ເຄີຍອອມແລ້ວ (ເບີ + PIN ຕົງ): ໃຊ້ຊື່ ວັນເກີດ ທີ່ຢູ່ ແລະ ຮູບ ຈາກບິນລ່າສຸດ ບໍ່ຕ້ອງໃສ່ຊ້ຳ (21/12/2026)
+function prevCustomer_(phone, pin) {
+  const p8 = phone8_(phone), h = pinHash_(p8, String(pin || ''));
+  const sh = orders_(), last = sh.getLastRow();
+  if (last < 2) return null;
+  const rows = sh.getRange(2, 1, last - 1, HEAD.length).getValues();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i], g = k => r[COL[k] - 1];
+    if (phone8_(g('ເບີໂທ')) !== p8 || g('pin') !== h || !g('ບ້ານ')) continue;
+    let dob = g('ວັນເດືອນປີເກີດ');
+    if (dob instanceof Date) dob = Utilities.formatDate(dob, CFG.TZ, 'yyyy-MM-dd');
+    else { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(dob)); dob = m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : ''; }
+    const name = String(g('ຊື່ລູກຄ້າ') || '').trim(), sp = name.indexOf(' ');
+    return { first: sp > 0 ? name.slice(0, sp) : name, last: sp > 0 ? name.slice(sp + 1) : '-', dob: dob,
+      village: g('ບ້ານ'), district: g('ເມືອງ'), province: g('ແຂວງ'), photoUrl: String(g('ຮູບລູກຄ້າ') || '') };
+  }
+  return null;
+}
+
 function create_(b) {
   sellGate_();
+  let prev = null;
+  if (!text_(b.first, 40) || !b.dob || !text_(b.village, 60)) {
+    prev = prevCustomer_(b.phone, b.pin);
+    if (prev) b = Object.assign({}, b, { first: prev.first, last: prev.last, dob: prev.dob, village: prev.village, district: prev.district, province: prev.province });
+  }
   const first = text_(b.first, 40), last = text_(b.last, 40), phone = clean_(b.phone, 30);
   if (!first) throw new Error('ກະລຸນາໃສ່ຊື່');
   if (!last) throw new Error('ກະລຸນາໃສ່ນາມສະກຸນ');
@@ -218,7 +242,7 @@ function create_(b) {
   if (!/^[0-9+ ()-]{8,20}$/.test(phone) || phone8_(phone).length < 8) throw new Error('ເບີໂທບໍ່ຖືກຕ້ອງ');
   const pin = String(b.pin || '');
   if (!/^[0-9]{6}$/.test(pin)) throw new Error('ລະຫັດ PIN ຕ້ອງເປັນຕົວເລກ 6 ໂຕ');
-  if (weakPin_(pin, phone, dob)) throw new Error('PIN ນີ້ເດົາງ່າຍເກີນໄປ (ເລກຊ້ຳ ເລກລຽງ ເບີໂທ ຫຼື ວັນເກີດ) ກະລຸນາຕັ້ງ PIN ໃໝ່');
+  if (!knownPin_(phone8_(phone)) && weakPin_(pin, phone, dob)) throw new Error('PIN ນີ້ເດົາງ່າຍເກີນໄປ (ເລກຊ້ຳ ເລກລຽງ ເບີໂທ ຫຼື ວັນເກີດ) ກະລຸນາຕັ້ງ PIN ໃໝ່');
   const qty = Math.floor(Number(b.qty));
   if (!(qty >= 1 && qty <= 40)) throw new Error('ຈຳນວນບໍ່ຖືກຕ້ອງ');
   const item = items_().find(i => i.id === b.item);
@@ -272,6 +296,7 @@ function create_(b) {
     row[COL['ບ້ານ'] - 1] = village;
     row[COL['ເມືອງ'] - 1] = district;
     row[COL['ແຂວງ'] - 1] = province;
+    if (!photo && prev && prev.photoUrl) row[COL['ຮູບລູກຄ້າ'] - 1] = prev.photoUrl;
     if (photo) {
       const bytes = Utilities.base64Decode(photo[3]);
       if (bytes.length <= CFG.MAX_IMAGE_BYTES) {
