@@ -149,8 +149,9 @@ dd.big{font-size:20px;color:var(--maroon)}
     </div>
     <div id="m-ready" class="msg good" hidden></div>
     <button class="btn big maroon" id="m-redeem" hidden>🎁 ມອບຂອງລາງວັນແລ້ວ</button>
-    <label>ລູກຄ້າຊື້ຄຳໜ້າຮ້ານ ນ້ຳໜັກເທົ່າໃດ?</label>
+    <label>ລູກຄ້າຊື້ຄຳໜ້າຮ້ານ ນ້ຳໜັກເທົ່າໃດ? (ຊື້ຫຼາຍຊິ້ນ ກົດຫຼາຍເທື່ອ ລະບົບບວກໃຫ້)</label>
     <div id="m-weights" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+    <div id="m-sum" class="msg" hidden style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span id="m-sum-t"></span><button class="btn line" id="m-clear" style="width:auto;padding:6px 12px;min-height:0">ລ້າງ</button></div>
     <div class="row"><input id="m-g" type="text" inputmode="decimal" placeholder="ຫຼື ພິມກຣາມ ເຊັ່ນ 3.75"></div>
     <input id="m-ref" type="text" placeholder="ເລກໃບເສັດ (ບໍ່ບັງຄັບ)">
     <div id="m-err" class="msg bad" hidden></div>
@@ -306,11 +307,19 @@ function laoW(g) {
   return [b ? b + ' ບາດ' : '', sl ? sl + ' ສະຫຼຶງ' : '', r ? r + ' ຫຸນ' : ''].filter(Boolean).join(' ');
 }
 $('m-weights').innerHTML = W.map(w => '<button class="btn line" data-g="' + w[1] + '" style="padding:10px 4px;font-size:16px">' + w[0] + '</button>').join('');
-$('m-weights').querySelectorAll('button').forEach(b => b.onclick = () => { $('m-g').value = ''; setG(Number(b.dataset.g)); });
-$('m-g').oninput = () => setG(Number(String($('m-g').value).replace(',', '.')) || 0);
+let BASKET = [];
+function basketShow() {
+  const tot = Math.round(BASKET.reduce((a, x) => a + x[1], 0) * 1000) / 1000;
+  $('m-sum').hidden = !BASKET.length;
+  $('m-sum-t').textContent = BASKET.map(x => x[0]).join(' + ') + (BASKET.length > 1 ? ' = ' + laoW(tot) : '');
+  setG(tot);
+}
+$('m-weights').querySelectorAll('button').forEach(b => b.onclick = () => { $('m-g').value = ''; BASKET.push([b.textContent, Number(b.dataset.g)]); basketShow(); });
+$('m-clear').onclick = () => { BASKET = []; basketShow(); };
+$('m-g').oninput = () => { BASKET = []; $('m-sum').hidden = true; setG(Number(String($('m-g').value).replace(',', '.')) || 0); };
 function setG(g) {
   memG = g; memArm = false;
-  $('m-weights').querySelectorAll('button').forEach(b => b.className = 'btn ' + (Number(b.dataset.g) === g && !$('m-g').value ? 'maroon' : 'line'));
+  $('m-weights').querySelectorAll('button').forEach(b => b.className = 'btn ' + (BASKET.some(x => x[1] === Number(b.dataset.g)) ? 'maroon' : 'line'));
   $('m-add').disabled = !(g > 0); $('m-add').textContent = g > 0 ? 'ເພີ່ມ ' + laoW(g) + ' (' + g + ' g)' : 'ເພີ່ມນ້ຳໜັກສະສົມ';
 }
 function memberRender(m) {
@@ -323,7 +332,7 @@ function memberRender(m) {
   $('m-note').textContent = p.ready ? '' : 'ອີກ ' + laoW(Math.max(0, p.goal - have)) + ' ຮັບ ' + p.prize;
   $('m-ready').hidden = !p.ready; $('m-ready').textContent = '🎁 ຄົບແລ້ວ! ມອບ ' + p.prize;
   $('m-redeem').hidden = !p.ready; $('m-redeem').disabled = false; $('m-redeem').textContent = '🎁 ມອບຂອງລາງວັນແລ້ວ';
-  $('m-g').value = ''; $('m-ref').value = ''; setG(0); err('m-err');
+  $('m-g').value = ''; $('m-ref').value = ''; BASKET = []; $('m-sum').hidden = true; setG(0); err('m-err');
 }
 async function memberOpen(code) {
   try { const j = await post({ action: 'staff_member', code }); MEM_CODE = code; memberRender(j.member); show('v-member'); }
