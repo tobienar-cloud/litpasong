@@ -67,7 +67,7 @@ const HEAD = ['ເລກບິນ', 'ເວລາສັ່ງ', 'ຊື່ລູ
   'ສະຖານະ', 'ຮັບຄຳພາຍໃນ', 'ໝາຍເຫດແອັດມິນ', 'token', 'pin',
   'ລິ້ງໃບຈອງ', 'ເວລາຢືນຢັນເງິນ', 'ເວລາຮັບຄຳ', 'ນັດມາຮັບ',
   'ວັນເດືອນປີເກີດ', 'ບ້ານ', 'ເມືອງ', 'ແຂວງ', 'ຮູບລູກຄ້າ',
-  'ເວລາຂາຍຄືນ', 'ລາຄາຮັບຊື້ຄືນ (ກີບ)', 'ສະລິບໂອນໃຫ້ລູກຄ້າ'];
+  'ເວລາຂາຍຄືນ', 'ລາຄາຮັບຊື້ຄືນ (ກີບ)', 'ສະລິບໂອນໃຫ້ລູກຄ້າ', 'ຮູບສະລິບ'];
 const SITE = 'https://litpasong.com/';
 const SAVINGS_CLOSED = 'ບໍລິການຝາກເງິນປິດແລ້ວ · ຊື້ຄຳເປັນນ້ຳໜັກໄດ້ທີ່ https://litpasong.com/order.html ຫຼື ທັກແອັດມິນ WhatsApp 020 9717 0747';
 const COL = Object.fromEntries(HEAD.map((h, i) => [h, i + 1]));
@@ -381,6 +381,7 @@ function slip_(b) {
   const ext = m[2] === 'jpeg' ? 'jpg' : m[2];
   const file = folder_().createFile(Utilities.newBlob(bytes, m[1], o.bill + '.' + ext));
   sh.getRange(o.row, COL['ສະລິບ']).setValue(file.getUrl());
+  slipCell_(sh.getRange(o.row, COL['ຮູບສະລິບ']), b.thumb, o.bill);
   stamp_(sh.getRange(o.row, COL['ເວລາແນບສະລິບ']));
   sh.getRange(o.row, COL['ສະຖານະ']).setValue(STATUS.WAIT_CHECK);
   if (late) {
@@ -933,7 +934,7 @@ const SSTATUS = {
 };
 const SHEAD = ['ເລກລາຍການ', 'ເວລາ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'ປະເພດ', 'ຈຳນວນເງິນ (ກີບ)', 'ຄ່າທຳນຽມ (ກີບ)',
   'ລາຍການຄຳ', 'ນ້ຳໜັກ (g)', 'ສະລິບ', 'ເວລາແນບສະລິບ', 'ສະຖານະ', 'ຮັບເງິນຄືນທາງ', 'ໝາຍເຫດແອັດມິນ',
-  'token', 'pin', 'ເວລາຢືນຢັນ'];
+  'token', 'pin', 'ເວລາຢືນຢັນ', 'ຮູບສະລິບ'];
 const SCOL = Object.fromEntries(SHEAD.map((h, i) => [h, i + 1]));
 
 function priceSheet_() {
@@ -953,7 +954,18 @@ function saveSheet_() {
     sh.hideColumns(SCOL['token']);
     sh.hideColumns(SCOL['pin']);
   }
+  if (sh.getMaxColumns() < SHEAD.length) sh.insertColumnsAfter(sh.getMaxColumns(), SHEAD.length - sh.getMaxColumns());
+  if (String(sh.getRange(1, SHEAD.length).getValue()) !== SHEAD[SHEAD.length - 1])
+    sh.getRange(1, SHEAD.length).setValue(SHEAD[SHEAD.length - 1]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df');
   return sh;
+}
+// ວາງຮູບສະລິບ (ຮູບນ້ອຍຈາກແອັບ) ໃນຊ່ອງຂອງຊີດ ໃຫ້ກວດເບິ່ງໄດ້ເລີຍ ກົດຮູບເພື່ອຂະຫຍາຍ
+function slipCell_(range, thumb, title) {
+  try {
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(String(thumb || '')) || String(thumb).length > 400000) return;
+    range.setValue(SpreadsheetApp.newCellImage().setSourceUrl(String(thumb)).setAltTextTitle(title || 'ສະລິບ').build());
+    range.getSheet().setRowHeight(range.getRow(), 90);
+  } catch (e) { console.warn('slipCell_: ' + e); }
 }
 
 function saveRows_() {
@@ -1110,6 +1122,7 @@ function saveSlip_(b) {
   const file = folder_().createFile(Utilities.newBlob(bytes, m[1], t.id + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2])));
   const sh = saveSheet_();
   sh.getRange(t.row, SCOL['ສະລິບ']).setValue(file.getUrl());
+  slipCell_(sh.getRange(t.row, SCOL['ຮູບສະລິບ']), b.thumb, t.id);
   stamp_(sh.getRange(t.row, SCOL['ເວລາແນບສະລິບ']));
   const late = saveExpired_(t);
   sh.getRange(t.row, SCOL['ສະຖານະ']).setValue(SSTATUS.DEP_CHECK);
