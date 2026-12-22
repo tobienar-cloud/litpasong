@@ -916,7 +916,7 @@ function json_(obj) {
 // =====================================================================
 const SAVE = {
   SHEET: 'ອອມຄຳ',
-  STEP: 100000, MIN: 100000, MAX: 1000000,   // ຕົວເລືອກຍອດຕໍ່ຄັ້ງ
+  STEP: 1000, MIN: 100000, MAX: 5000000,     // ຍອດຕໍ່ຄັ້ງ 100,000 – 5,000,000 ກີບ ພິມເອງໄດ້ (ຈາກ 1,000,000 ກີບ, 22/12/2026)
   FEE_PCT: 5, FEE_MIN: 20000,                // ຄ່າທຳນຽມຖອນເງິນ 5% ຂອງຍອດຖອນ ຕ່ຳສຸດ 20,000 ກີບ (ຈາກ 100,000 ກີບ/ຄັ້ງ, 21/12/2026)
   CAP_ITEM: '1 ບາດ',                          // ເພດານຍອດເງິນ = ລາຄາຄຳຮູບປະພັນ 1 ບາດ ປັດຈຸບັນ
   PAY_MINUTES: 15,                           // ຕ້ອງໂອນ ແລະ ແນບສະລິບພາຍໃນ 15 ນາທີ (22/12/2026) ເກີນ = ໝົດເວລາໂອນ
@@ -1063,7 +1063,7 @@ function saveDeposit_(b) {
   sellGate_();
   const name = text_(b.name, 80), phone = clean_(b.phone, 30);
   const amount = Math.round(Number(b.amount));
-  if (!(amount >= SAVE.MIN && amount <= SAVE.MAX && amount % SAVE.STEP === 0)) throw new Error('ກະລຸນາເລືອກຍອດ 100,000 – 1,000,000 ກີບ');
+  if (!(amount >= SAVE.MIN && amount <= SAVE.MAX && amount % SAVE.STEP === 0)) throw new Error('ຍອດຝາກຕ້ອງຢູ່ລະຫວ່າງ 100,000 – 5,000,000 ກີບ (ຫົວໜ່ວຍພັນກີບ)');
   if (!/^[0-9+ ()-]{8,20}$/.test(phone)) throw new Error('ເບີໂທບໍ່ຖືກຕ້ອງ');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
