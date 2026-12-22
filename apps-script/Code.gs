@@ -126,6 +126,8 @@ function doPost(e) {
     if (body.action === 'staff_member') return json_(Object.assign({ ok: true }, staffMember_(body)));
     if (body.action === 'staff_points_add') return json_(Object.assign({ ok: true }, staffPointsAdd_(body)));
     if (body.action === 'staff_points_redeem') return json_(Object.assign({ ok: true }, staffPointsRedeem_(body)));
+    if (body.action === 'staff_overview') return json_(Object.assign({ ok: true }, staffOverview_(body)));
+    if (body.action === 'staff_search') return json_(Object.assign({ ok: true }, staffSearch_(body)));
     if (body.action === 'staff_cash') return json_(Object.assign({ ok: true }, staffCash_(body)));
     if (body.action === 'reset_start') return json_(Object.assign({ ok: true }, resetStart_(body)));
     if (body.action === 'reset_status') return json_(Object.assign({ ok: true }, resetStatus_(body)));
@@ -1399,6 +1401,56 @@ function staffPointsRedeem_(b) {
     whatsapp_('🎁 ແລກຂອງລາງວັນ: ' + acc.name + ' ' + (acc.phone || p8) + '\nໂດຍ ' + staff);
   } finally { lock.releaseLock(); }
   return { staff: staff, member: staffMemberView_(p8) };
+}
+
+// ---------- ໜ້າພະນັກງານ: ສະຫຼຸບແຕ້ມມື້ນີ້ / ທັງໝົດ ແລະ ຄົ້ນຫາລູກຄ້າດ້ວຍເບີໂທ (ຫຼື 4 ໂຕທ້າຍ) ----------
+function staffOverview_(b) {
+  const staff = staffAuth_(b.pin);
+  const all = b.scope === 'all';
+  const today = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy');
+  const day = d => (d instanceof Date) ? Utilities.formatDate(d, CFG.TZ, 'dd/MM/yyyy') : String(d || '').slice(0, 10);
+  const ms = memberSheet_(), ml = ms.getLastRow();
+  const mrows = ml > 1 ? ms.getRange(2, 1, ml - 1, 3).getValues() : [];
+  const newToday = mrows.filter(r => day(r[0]) === today).length;
+  const ps = pointsSheet_(), pl = ps.getLastRow();
+  let rows = pl > 1 ? ps.getRange(2, 1, pl - 1, PHEAD.length).getValues() : [];
+  if (!all) rows = rows.filter(r => day(r[0]) === today);
+  const add = rows.filter(r => Number(r[4]) > 0), red = rows.filter(r => Number(r[4]) < 0);
+  const people = {};
+  add.forEach(r => { people[phone8_(r[1])] = 1; });
+  const list = rows.slice(-80).reverse().map(r => ({
+    at: (r[0] instanceof Date) ? Utilities.formatDate(r[0], CFG.TZ, all ? 'dd/MM HH:mm' : 'HH:mm') : String(r[0]),
+    phone: String(r[1]).replace(/^'/, ''), name: String(r[2] || ''), type: String(r[3]), grams: r3_(Number(r[4]) || 0),
+    ref: String(r[5] || ''), staff: String(r[6] || ''), code: phone8_(r[1]).length === 8 ? memberCode_(phone8_(r[1])) : '' }));
+  return { staff: staff, scope: all ? 'all' : 'today', members: mrows.length, newToday: newToday,
+    adds: add.length, customers: Object.keys(people).length, grams: r3_(add.reduce((a, r) => a + Number(r[4]), 0)),
+    prizes: red.length, list: list };
+}
+function staffSearch_(b) {
+  const staff = staffAuth_(b.pin);
+  const q = String(b.q || '').replace(/\D/g, '');
+  if (q.length < 4) throw new Error('ພິມເບີໂທ ຢ່າງໜ້ອຍ 4 ໂຕທ້າຍ');
+  const found = {};
+  const take = (phone, name) => {
+    const p8 = phone8_(phone);
+    if (p8.length !== 8) return;
+    const digits = String(phone).replace(/\D/g, '');
+    if (!(digits.slice(-q.length) === q || p8.indexOf(q.slice(-8)) >= 0)) return;
+    if (!found[p8]) found[p8] = { phone: String(phone).replace(/^'/, ''), name: name || '' };
+    else if (!found[p8].name && name) found[p8].name = name;
+  };
+  const ms = memberSheet_(), ml = ms.getLastRow();
+  if (ml > 1) ms.getRange(2, 1, ml - 1, 3).getValues().forEach(r => take(r[2], r[1]));
+  const ps = pointsSheet_(), pl = ps.getLastRow();
+  if (pl > 1) ps.getRange(2, 1, pl - 1, 3).getValues().forEach(r => take(r[1], r[2]));
+  const sh = orders_(), ol = sh.getLastRow();
+  if (ol > 1) sh.getRange(2, 1, ol - 1, HEAD.length).getValues().forEach(r => take(r[COL['ເບີໂທ'] - 1], r[COL['ຊື່ລູກຄ້າ'] - 1]));
+  saveRows_().forEach(t => take(t.phone, t.name));
+  const keys = Object.keys(found).slice(0, 15);
+  return { staff: staff, results: keys.map(p8 => {
+    const pt = pointsOf_(p8);
+    return { name: found[p8].name, phone: found[p8].phone, code: memberCode_(p8), grams: pt.grams, ready: pt.ready };
+  }), more: Object.keys(found).length > keys.length };
 }
 
 // ---------- ລູກຄ້າຈ່າຍເງິນສົດທີ່ຮ້ານ: ພະນັກງານສະແກນ QR ບິນ (LPS-) ຫຼື ລາຍການຝາກ (SAV-) ແລ້ວຢືນຢັນ ----------

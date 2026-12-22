@@ -97,6 +97,18 @@ dd.big{font-size:20px;color:var(--maroon)}
       <div class="row"><input id="bill" type="text" autocapitalize="characters" placeholder="LPS-20261128-0001" style="flex:2"><button class="btn maroon" id="find-btn" style="flex:1">ຄົ້ນຫາ</button></div>
       <p class="note">ເລກບິນຢູ່ໃຕ້ QR ໃນໃບຈອງຂອງລູກຄ້າ</p>
     </div>
+    <div class="card">
+      <label for="sq">ຄົ້ນຫາລູກຄ້າ (ເບີໂທ ຫຼື 4 ໂຕທ້າຍ)</label>
+      <div class="row"><input id="sq" type="text" inputmode="numeric" placeholder="ເຊັ່ນ 7526" style="flex:2"><button class="btn maroon" id="sq-btn" style="flex:1">ຄົ້ນຫາ</button></div>
+      <div id="sq-err" class="msg bad" hidden></div>
+      <div id="sq-list" style="display:grid;gap:8px"></div>
+    </div>
+    <div class="card">
+      <div style="display:flex;gap:8px"><button class="btn maroon" id="ov-today" style="flex:1;padding:8px">ມື້ນີ້</button><button class="btn line" id="ov-all" style="flex:1;padding:8px">ທັງໝົດ</button></div>
+      <div id="ov-stats" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px"></div>
+      <div id="ov-err" class="msg bad" hidden></div>
+      <div id="ov-list" style="display:grid;gap:6px"></div>
+    </div>
     <div id="scan-err" class="msg bad" hidden></div>
   </section>
 
@@ -179,7 +191,7 @@ async function post(params) {
   if (!j.ok) throw new Error(j.error || 'ເກີດຂໍ້ຜິດພາດ');
   return j;
 }
-function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); }
+function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') loadOv(); }
 function err(id, t) { $(id).textContent = t || ''; $(id).hidden = !t; }
 function billFrom(text) { const m = /(LPS|SAV)-\d{8}-\d{4}|LPM-\d{8}-[0-9A-F]{10}/i.exec(String(text || '')); return m ? m[0].toUpperCase() : ''; }
 const kip = n => Number(n || 0).toLocaleString('en-US') + ' ກີບ';
@@ -353,6 +365,36 @@ $('m-redeem').onclick = async () => {
   catch (e) { err('m-err', e.message); $('m-redeem').disabled = false; rdArm = false; }
 };
 $('m-next').onclick = () => { $('bill').value = ''; show('v-scan'); };
+
+// ---- ສະຫຼຸບ ແລະ ຄົ້ນຫາລູກຄ້າ ----
+let OV_SCOPE = 'today';
+function stat(k, v) { return '<div style="background:#fff8ec;border:1px solid var(--line);border-radius:10px;padding:10px"><div class="note">' + k + '</div><b style="font-size:19px;color:var(--maroon)">' + v + '</b></div>'; }
+async function loadOv() {
+  err('ov-err');
+  $('ov-today').className = 'btn ' + (OV_SCOPE === 'today' ? 'maroon' : 'line'); $('ov-all').className = 'btn ' + (OV_SCOPE === 'all' ? 'maroon' : 'line');
+  try {
+    const j = await post({ action: 'staff_overview', scope: OV_SCOPE });
+    $('ov-stats').innerHTML = stat(OV_SCOPE === 'today' ? 'ລູກຄ້າໄດ້ແຕ້ມມື້ນີ້' : 'ລູກຄ້າໄດ້ແຕ້ມທັງໝົດ', j.customers + ' ຄົນ')
+      + stat('ເພີ່ມແຕ້ມ', j.adds + ' ເທື່ອ · ' + pts(j.grams) + ' ແຕ້ມ')
+      + stat('ສະມາຊິກທັງໝົດ', j.members + ' ຄົນ') + stat(OV_SCOPE === 'today' ? 'ສະໝັກໃໝ່ມື້ນີ້' : 'ແລກຂອງລາງວັນ', (OV_SCOPE === 'today' ? j.newToday : j.prizes) + (OV_SCOPE === 'today' ? ' ຄົນ' : ' ເທື່ອ'));
+    $('ov-list').innerHTML = j.list.length ? j.list.map((x, i) => '<button class="btn line" data-i="' + i + '" style="display:flex;justify-content:space-between;text-align:left;padding:10px 12px;font-size:15px;gap:8px"><span>' + esc(x.at) + ' · <b>' + esc(x.name || '—') + '</b><br><span class="note">' + esc(x.phone) + ' · ' + esc(x.type) + (x.staff ? ' · ' + esc(x.staff) : '') + '</span></span><b style="white-space:nowrap;color:' + (x.grams < 0 ? 'var(--maroon)' : '#1f7a3a') + '">' + (x.grams < 0 ? '−' : '+') + pts(Math.abs(x.grams)) + ' ແຕ້ມ</b></button>').join('')
+      : '<p class="note" style="text-align:center">' + (OV_SCOPE === 'today' ? 'ມື້ນີ້ຍັງບໍ່ມີການເພີ່ມແຕ້ມ' : 'ຍັງບໍ່ມີລາຍການ') + '</p>';
+    $('ov-list').querySelectorAll('button').forEach(b => b.onclick = () => { const x = j.list[Number(b.dataset.i)]; if (x.code) memberOpen(x.code); });
+  } catch (e) { err('ov-err', e.message); }
+}
+$('ov-today').onclick = () => { OV_SCOPE = 'today'; loadOv(); };
+$('ov-all').onclick = () => { OV_SCOPE = 'all'; loadOv(); };
+async function search() {
+  err('sq-err'); $('sq-list').innerHTML = '<p class="note">ກຳລັງຄົ້ນຫາ…</p>';
+  try {
+    const j = await post({ action: 'staff_search', q: $('sq').value });
+    $('sq-list').innerHTML = j.results.length ? j.results.map((x, i) => '<button class="btn line" data-i="' + i + '" style="display:flex;justify-content:space-between;text-align:left;padding:10px 12px;font-size:16px;gap:8px"><span><b>' + esc(x.name || '—') + '</b><br><span class="note">' + esc(x.phone) + '</span></span><b style="white-space:nowrap">' + pts(Math.max(0, x.grams)) + ' ແຕ້ມ' + (x.ready ? ' 🎁' : '') + '</b></button>').join('') + (j.more ? '<p class="note">ມີຫຼາຍກວ່ານີ້ ພິມເບີໃຫ້ຍາວຂຶ້ນ</p>' : '')
+      : '<p class="note">ບໍ່ພົບລູກຄ້າ</p>';
+    $('sq-list').querySelectorAll('button').forEach(b => b.onclick = () => memberOpen(j.results[Number(b.dataset.i)].code));
+  } catch (e) { $('sq-list').innerHTML = ''; err('sq-err', e.message); }
+}
+$('sq-btn').onclick = search;
+$('sq').onkeydown = e => { if (e.key === 'Enter') search(); };
 
 const again = () => { history.replaceState(null, '', location.pathname); $('bill').value = ''; show('v-scan'); startCam(); };
 $('next-btn').onclick = () => { history.replaceState(null, '', location.pathname); $('bill').value=''; show('v-scan'); };
