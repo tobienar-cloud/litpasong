@@ -421,7 +421,9 @@ $('v-choose').addEventListener('submit', async e => {
 
 // ---- Step 2 ----
 // LAO QR (EMVCo) ຂອງບັນຊີຮ້ານ + ຍອດເງິນ ເພື່ອໃຫ້ແອັບທະນາຄານຂຶ້ນຍອດເອງ
-const QR_MERCHANT = '38670016A00526628466257701082771041802030010324WXVWZQCPJEKVXNPIFTGXWBIA';
+// QR ຮ້ານຄ້າ OnePay: BCEL One ຂຶ້ນຍອດເອງ
+const QR_MERCHANT = '15312031041800520446CH63228B3F779EA38590016A00526628466257701082771041802030020316mch63228b3f779ea52045699';
+const QR_TAIL = '5923MR LITHPASONG Accessory6002KH6212020878337526';
 function crc16(str) {
   let c = 0xFFFF;
   for (const b of new TextEncoder().encode(str)) {
@@ -434,7 +436,7 @@ function tlv(id, v) { return id + String(v.length).padStart(2, '0') + v; }
 function laoQr(amount) {
   const amt = String(Math.round(Number(amount)));
   if (!/^[1-9][0-9]{0,12}$/.test(amt)) return null;
-  const body = tlv('00', '01') + tlv('01', '12') + QR_MERCHANT + tlv('53', '418') + tlv('54', amt) + tlv('58', 'LA') + '6304';
+  const body = tlv('00', '01') + tlv('01', '12') + QR_MERCHANT + tlv('53', '418') + tlv('54', amt) + tlv('58', 'LA') + QR_TAIL + '6304';
   return body + crc16(body);
 }
 function amountQr() {
