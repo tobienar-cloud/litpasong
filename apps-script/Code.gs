@@ -918,7 +918,8 @@ const SAVE = {
   STEP: 100000, MIN: 100000, MAX: 1000000,   // ຕົວເລືອກຍອດຕໍ່ຄັ້ງ
   FEE_PCT: 5, FEE_MIN: 20000,                // ຄ່າທຳນຽມຖອນເງິນ 5% ຂອງຍອດຖອນ ຕ່ຳສຸດ 20,000 ກີບ (ຈາກ 100,000 ກີບ/ຄັ້ງ, 21/12/2026)
   CAP_ITEM: '1 ບາດ',                          // ເພດານຍອດເງິນ = ລາຄາຄຳຮູບປະພັນ 1 ບາດ ປັດຈຸບັນ
-  SLIP_HOURS: 24,                            // ແນບສະລິບໄດ້ພາຍໃນ 24 ຊົ່ວໂມງ ຫຼັງສ້າງລາຍການ
+  PAY_MINUTES: 5,                            // ຕ້ອງໂອນ ແລະ ແນບສະລິບພາຍໃນ 5 ນາທີ (22/12/2026) ເກີນ = ໝົດເວລາໂອນ
+  SLIP_HOURS: 24,                            // ໂອນແລ້ວແຕ່ແນບຊ້າ: ຍັງແນບໄດ້ພາຍໃນ 24 ຊົ່ວໂມງ (ແອັດມິນກວດເວລາໂອນ)
 };
 const STYPE = { DEP: 'ຝາກ', RED: 'ແລກຄຳ', WD: 'ຖອນເງິນ' };
 // ຄ່າທຳນຽມຖອນ: % ຂອງຍອດ ປັດຂຶ້ນເປັນພັນ ບໍ່ຕ່ຳກວ່າ FEE_MIN
@@ -976,7 +977,7 @@ function saveBalance_(rows) {
     if (t.type === STYPE.DEP) {
       if (t.status === SSTATUS.DEP_OK) ok += t.amount;
       else if (t.status === SSTATUS.DEP_CHECK) pending += t.amount;
-      else if (t.status === SSTATUS.DEP_WAIT && t.time instanceof Date && now - t.time.getTime() < SAVE.SLIP_HOURS * 3600000) pending += t.amount;
+      else if (t.status === SSTATUS.DEP_WAIT && !saveExpired_(t)) pending += t.amount;
     } else if (t.status !== SSTATUS.CANCEL) {
       used += t.amount;
     }
@@ -1032,7 +1033,8 @@ function saveAuth_(phone, pin, allowNew) {
 }
 
 // ລາຍການຝາກທີ່ບໍ່ໄດ້ໂອນພາຍໃນ 24 ຊົ່ວໂມງ = ໝົດເວລາໂອນ
-function saveExpired_(t) { return t.type === STYPE.DEP && t.status === SSTATUS.DEP_WAIT && t.time instanceof Date && Date.now() - t.time.getTime() > SAVE.SLIP_HOURS * 3600000; }
+function saveExpired_(t) { return t.type === STYPE.DEP && t.status === SSTATUS.DEP_WAIT && t.time instanceof Date && Date.now() - t.time.getTime() > SAVE.PAY_MINUTES * 60000; }
+function saveLateOk_(t) { return t.time instanceof Date && Date.now() - t.time.getTime() < SAVE.SLIP_HOURS * 3600000; }
 function savePublic_(t) {
   const f = d => (d instanceof Date) ? Utilities.formatDate(d, CFG.TZ, 'dd/MM/yyyy HH:mm') : '';
   return { id: t.id, time: f(t.time), type: t.type, amount: t.amount, fee: t.fee, item: t.item || '',
@@ -1051,7 +1053,7 @@ function saveAccount_(b) {
     cap: ref.cap, perGram: ref.perGram, priceAt: ref.at, feePct: SAVE.FEE_PCT, feeMin: SAVE.FEE_MIN,
     items: ref.items.map(i => ({ id: i.id, name: i.name, grams: i.grams, kind: i.kind, price: i.price })),
     txs: a.mine.slice().reverse().map(t => Object.assign(savePublic_(t),
-      ((t.type === STYPE.DEP && (t.status === SSTATUS.DEP_WAIT || t.status === SSTATUS.DEP_CHECK) && !saveExpired_(t)) || t.type === STYPE.RED) ? { t: t.token } : {})),
+      ((t.type === STYPE.DEP && (t.status === SSTATUS.DEP_WAIT || t.status === SSTATUS.DEP_CHECK) && saveLateOk_(t)) || t.type === STYPE.RED) ? { t: t.token } : {})),
   };
 }
 
@@ -1108,8 +1110,10 @@ function saveSlip_(b) {
   const sh = saveSheet_();
   sh.getRange(t.row, SCOL['ສະລິບ']).setValue(file.getUrl());
   stamp_(sh.getRange(t.row, SCOL['ເວລາແນບສະລິບ']));
+  const late = saveExpired_(t);
   sh.getRange(t.row, SCOL['ສະຖານະ']).setValue(SSTATUS.DEP_CHECK);
-  saveNotify_('ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
+  if (late) { const nc = sh.getRange(t.row, SCOL['ໝາຍເຫດແອັດມິນ']); nc.setValue(('⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ' + SAVE.PAY_MINUTES + ' ນາທີ ກວດເວລາໂອນໃນສະລິບ ' + (nc.getValue() || '')).trim()); }
+  saveNotify_((late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ກວດເວລາໂອນ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
     '\nຍອດຝາກ: ' + t.amount.toLocaleString('en-US') + ' ກີບ\nສະລິບ: ' + file.getUrl() +
     '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + SAVE.SHEET + '" ເປັນ "' + SSTATUS.DEP_OK + '"');
   return savePublic_(saveFind_(b.id, b.t));
