@@ -155,7 +155,7 @@ dd.big{font-size:20px;color:var(--maroon)}
     <div class="row"><input id="m-g" type="text" inputmode="decimal" placeholder="ຫຼື ພິມກຣາມ ເຊັ່ນ 3.75"></div>
     <input id="m-ref" type="text" placeholder="ເລກໃບເສັດ (ບໍ່ບັງຄັບ)">
     <div id="m-err" class="msg bad" hidden></div>
-    <button class="btn big" id="m-add" disabled>ເພີ່ມນ້ຳໜັກສະສົມ</button>
+    <button class="btn big" id="m-add" disabled>ເພີ່ມແຕ້ມສະສົມ</button>
     <button class="btn line" id="m-next">ສະແກນລາຍການອື່ນ</button>
   </section>
 
@@ -301,6 +301,7 @@ $('sv-next').onclick = () => { $('bill').value = ''; show('v-scan'); };
 // ---- ບັດສະມາຊິກ ----
 const W = [['1 ຫຸນ',0.375],['2 ຫຸນ',0.75],['3 ຫຸນ',1.125],['5 ຫຸນ',1.875],['1 ສະຫຼຶງ',3.75],['2 ສະຫຼຶງ',7.5],['1 ບາດ',15],['2 ບາດ',30],['5 ບາດ',75]];
 let MEM = null, memG = 0, memArm = false, rdArm = false;
+const pts = g => { const p = Math.floor(g / 0.375 * 10 + 1e-6) / 10; return Number.isInteger(p) ? String(p) : p.toFixed(1); };
 function laoW(g) {
   let hun = Math.round(g / 0.375 * 100) / 100; if (hun <= 0) return '0';
   const b = Math.floor(hun / 40 + 1e-9); hun -= b * 40; const sl = Math.floor(hun / 10 + 1e-9); const r = Math.round((hun - sl * 10) * 100) / 100;
@@ -320,16 +321,16 @@ $('m-g').oninput = () => { BASKET = []; $('m-sum').hidden = true; setG(Number(St
 function setG(g) {
   memG = g; memArm = false;
   $('m-weights').querySelectorAll('button').forEach(b => b.className = 'btn ' + (BASKET.some(x => x[1] === Number(b.dataset.g)) ? 'maroon' : 'line'));
-  $('m-add').disabled = !(g > 0); $('m-add').textContent = g > 0 ? 'ເພີ່ມ ' + laoW(g) + ' (' + g + ' g)' : 'ເພີ່ມນ້ຳໜັກສະສົມ';
+  $('m-add').disabled = !(g > 0); $('m-add').textContent = g > 0 ? 'ເພີ່ມ ' + laoW(g) + ' (+' + pts(g) + ' ແຕ້ມ)' : 'ເພີ່ມແຕ້ມສະສົມ';
 }
 function memberRender(m) {
   MEM = m; rdArm = false;
   const p = m.points, have = Math.max(0, p.grams);
   $('m-name').textContent = m.name || '(ຍັງບໍ່ມີຊື່)'; $('m-phone').textContent = m.phone;
   $('m-photo').hidden = !m.photo; if (m.photo) $('m-photo').src = m.photo; $('m-nophoto').hidden = !!m.photo;
-  $('m-have').textContent = laoW(have) + ' / ' + laoW(p.goal) + ' (' + have + ' g)';
+  $('m-have').textContent = laoW(have) + ' / ' + laoW(p.goal) + ' · ' + pts(have) + '/' + pts(p.goal) + ' ແຕ້ມ';
   $('m-bar').style.width = Math.min(100, have / p.goal * 100) + '%';
-  $('m-note').textContent = p.ready ? '' : 'ອີກ ' + laoW(Math.max(0, p.goal - have)) + ' ຮັບ ' + p.prize;
+  $('m-note').textContent = p.ready ? '' : 'ອີກ ' + laoW(Math.max(0, p.goal - have)) + ' (' + pts(Math.max(0, p.goal - have)) + ' ແຕ້ມ) ຮັບ ' + p.prize;
   $('m-ready').hidden = !p.ready; $('m-ready').textContent = '🎁 ຄົບແລ້ວ! ມອບ ' + p.prize;
   $('m-redeem').hidden = !p.ready; $('m-redeem').disabled = false; $('m-redeem').textContent = '🎁 ມອບຂອງລາງວັນແລ້ວ';
   $('m-g').value = ''; $('m-ref').value = ''; BASKET = []; $('m-sum').hidden = true; setG(0); err('m-err');

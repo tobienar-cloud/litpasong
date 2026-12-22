@@ -1354,7 +1354,8 @@ function pointsOf_(p8) {
   log.sort((a, b) => (a.at instanceof Date ? a.at.getTime() : 0) - (b.at instanceof Date ? b.at.getTime() : 0));
   const grams = r3_(log.reduce((a, x) => a + x.grams, 0));
   const fmt = d => (d instanceof Date) ? Utilities.formatDate(d, CFG.TZ, 'dd/MM/yyyy') : String(d || '');
-  return { grams: grams, goal: POINTS.GOAL, prize: prize_(), ready: grams + 1e-9 >= POINTS.GOAL,
+  const bought = r3_(log.reduce((a, x) => a + (x.grams > 0 ? x.grams : 0), 0)); // ນ້ຳໜັກທີ່ຊື້ທັງໝົດ (ບໍ່ຫັກຕອນແລກລາງວັນ)
+  return { grams: grams, bought: bought, perPoint: 0.375, goal: POINTS.GOAL, prize: prize_(), ready: grams + 1e-9 >= POINTS.GOAL,
     log: log.slice(-30).reverse().map(x => ({ at: fmt(x.at), type: x.type, grams: r3_(x.grams), ref: x.ref })) };
 }
 function staffMemberView_(p8) {
