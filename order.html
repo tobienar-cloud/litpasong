@@ -300,7 +300,7 @@ const ME = {
 let photoData = '';
 const kip = n => Number(n).toLocaleString('en-US') + ' ກີບ';
 const fmtG = g => (Math.round(g * 1000) / 1000) + ' ກຣາມ';
-let ITEMS = [], RULES = {payMinutes: 3, pickupMonths: 3, maxGrams: 75}, sel = null, qty = 1, ORDER = null, TOKEN = '', timerId = 0, slipData = '';
+let ITEMS = [], RULES = {payMinutes: 15, pickupMonths: 3, maxGrams: 75}, sel = null, qty = 1, ORDER = null, TOKEN = '', timerId = 0, slipData = '';
 
 function show(view, step) {
   ['v-closed','v-off','v-loading','v-choose','v-pay','v-receipt'].forEach(v => $(v).hidden = v !== view);

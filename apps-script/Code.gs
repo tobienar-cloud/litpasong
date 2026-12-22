@@ -18,7 +18,7 @@ const CFG = {
   NOTIFY_EMAIL: '',            // ອີເມວແຈ້ງເຕືອນບິນໃໝ່ (ວ່າງ = ໃຊ້ອີເມວເຈົ້າຂອງຊີດ)
   ADMIN_WHATSAPP: '+8562097170747', // WhatsApp ແອັດມິນ ຮັບແຈ້ງເຕືອນບິນໃໝ່
   // ກະແຈ CallMeBot ເກັບໃນ Project Settings → Script properties ຊື່ CALLMEBOT_APIKEY (ບໍ່ໃສ່ໃນໂຄດ)
-  PAY_MINUTES: 3,              // ລັອກລາຄາ 3 ນາທີ (ຈາກ 15 ນາທີ ຕັ້ງແຕ່ 21/12/2026)
+  PAY_MINUTES: 15,             // ລັອກລາຄາ 15 ນາທີ (3 ນາທີ 21/12 → 15 ນາທີ 22/12/2026)
   STATS_SHEET: 'ສະຖິຕິເຂົ້າເວັບ',
   LATE_SLIP_HOURS: 24,         // ໝົດເວລາແລ້ວ ຍັງແນບສະລິບໄດ້ພາຍໃນ 24 ຊົ່ວໂມງ (ແອັດມິນກວດເວລາໂອນ)
   PICKUP_MONTHS: 0,            // 0 = ຮັບຄຳໄດ້ບໍ່ຈຳກັດເວລາ (ຕັ້ງແຕ່ 31/10/2026)
@@ -118,6 +118,7 @@ function doPost(e) {
     if (body.action === 'history') return json_({ ok: true, orders: history_(body) });
     if (body.action === 'profile') return json_(Object.assign({ ok: true }, profile_(body)));
     if (body.action === 'register') return json_(Object.assign({ ok: true }, register_(body)));
+    if (body.action === 'member_face') return json_(Object.assign({ ok: true }, memberFace_(body)));
     if (body.action === 'receipt_add') return json_(Object.assign({ ok: true }, receiptAdd_(body)));
     if (body.action === 'receipt_list') return json_(Object.assign({ ok: true }, receiptList_(body)));
     if (body.action === 'receipt_get') return json_(Object.assign({ ok: true }, receiptGet_(body)));
@@ -296,7 +297,7 @@ function create_(b) {
     row[COL['ບ້ານ'] - 1] = village;
     row[COL['ເມືອງ'] - 1] = district;
     row[COL['ແຂວງ'] - 1] = province;
-    if (!photo && prev && prev.photoUrl) row[COL['ຮູບລູກຄ້າ'] - 1] = prev.photoUrl;
+    if (!photo) { const fu = faceUrl_(phone8_(phone)); if (fu) row[COL['ຮູບລູກຄ້າ'] - 1] = fu; else if (prev && prev.photoUrl) row[COL['ຮູບລູກຄ້າ'] - 1] = prev.photoUrl; }
     if (photo) {
       const bytes = Utilities.base64Decode(photo[3]);
       if (bytes.length <= CFG.MAX_IMAGE_BYTES) {
@@ -655,7 +656,7 @@ function staffView_(f) {
   const r = f.r, g = h => (COL[h] ? r[COL[h] - 1] : '');
   const fmt = d => (d instanceof Date) ? Utilities.formatDate(d, CFG.TZ, 'dd/MM/yyyy HH:mm') : String(d || '');
   const dob = g('ວັນເດືອນປີເກີດ');
-  const photo = String(g('ຮູບລູກຄ້າ') || '');
+  const photo = faceUrl_(phone8_(g('ເບີໂທ'))) || String(g('ຮູບລູກຄ້າ') || '');
   const pid = (/\/d\/([\w-]+)/.exec(photo) || /id=([\w-]+)/.exec(photo) || [])[1] || '';
   let photoData = '';
   if (pid) { try { const b = DriveApp.getFileById(pid).getBlob(); photoData = 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) {} }
@@ -918,7 +919,7 @@ const SAVE = {
   STEP: 100000, MIN: 100000, MAX: 1000000,   // ຕົວເລືອກຍອດຕໍ່ຄັ້ງ
   FEE_PCT: 5, FEE_MIN: 20000,                // ຄ່າທຳນຽມຖອນເງິນ 5% ຂອງຍອດຖອນ ຕ່ຳສຸດ 20,000 ກີບ (ຈາກ 100,000 ກີບ/ຄັ້ງ, 21/12/2026)
   CAP_ITEM: '1 ບາດ',                          // ເພດານຍອດເງິນ = ລາຄາຄຳຮູບປະພັນ 1 ບາດ ປັດຈຸບັນ
-  PAY_MINUTES: 5,                            // ຕ້ອງໂອນ ແລະ ແນບສະລິບພາຍໃນ 5 ນາທີ (22/12/2026) ເກີນ = ໝົດເວລາໂອນ
+  PAY_MINUTES: 15,                           // ຕ້ອງໂອນ ແລະ ແນບສະລິບພາຍໃນ 15 ນາທີ (22/12/2026) ເກີນ = ໝົດເວລາໂອນ
   SLIP_HOURS: 24,                            // ໂອນແລ້ວແຕ່ແນບຊ້າ: ຍັງແນບໄດ້ພາຍໃນ 24 ຊົ່ວໂມງ (ແອັດມິນກວດເວລາໂອນ)
 };
 const STYPE = { DEP: 'ຝາກ', RED: 'ແລກຄຳ', WD: 'ຖອນເງິນ' };
@@ -1209,7 +1210,7 @@ function deleteRequest_(b) {
 
 // ---------- ສະມາຊິກ: ສະໝັກໃນແອັບໄດ້ ໂດຍບໍ່ຕ້ອງອອມຄຳກ່ອນ (21/12/2026) ----------
 const MEMBER = { SHEET: 'ສະມາຊິກ' };
-const MHEAD = ['ວັນທີສະໝັກ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'pin'];
+const MHEAD = ['ວັນທີສະໝັກ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'pin', 'ຮູບໃບໜ້າ'];
 function memberSheet_() {
   const ss = SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(MEMBER.SHEET);
@@ -1219,14 +1220,42 @@ function memberSheet_() {
     sh.setFrozenRows(1);
     sh.hideColumns(4);
   }
+  if (sh.getLastColumn() < MHEAD.length) sh.getRange(1, MHEAD.length).setValue(MHEAD[MHEAD.length - 1]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df');
   return sh;
+}
+// ຮູບໃບໜ້າ (ເຊວຟີ) ເກັບໃນ Drive ໂຟນເດີ "ຮູບໃບໜ້າລູກຄ້າ Litpasong" ໃຫ້ພະນັກງານທຽບຕອນມາຮັບຄຳ (ບໍ່ແມ່ນ KYC)
+function saveFace_(p8, dataUrl) {
+  const m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(dataUrl || ''));
+  if (!m) throw new Error('ກະລຸນາຖ່າຍຮູບໃບໜ້າ');
+  const bytes = Utilities.base64Decode(m[3]);
+  if (bytes.length > CFG.MAX_IMAGE_BYTES) throw new Error('ຮູບໃຫຍ່ເກີນໄປ');
+  const it = DriveApp.getFoldersByName('ຮູບໃບໜ້າລູກຄ້າ Litpasong');
+  const fd = it.hasNext() ? it.next() : DriveApp.createFolder('ຮູບໃບໜ້າລູກຄ້າ Litpasong');
+  return fd.createFile(Utilities.newBlob(bytes, m[1], p8 + '-face-' + Utilities.formatDate(new Date(), CFG.TZ, 'yyyyMMdd-HHmmss') + '.jpg')).getUrl();
+}
+function driveData_(url) {
+  const id = (/\/d\/([\w-]+)/.exec(String(url || '')) || /id=([\w-]+)/.exec(String(url || '')) || [])[1];
+  if (!id) return '';
+  try { const b = DriveApp.getFileById(id).getBlob(); return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) { return ''; }
+}
+function faceUrl_(p8) { const m = memberOf_(p8); return m && m.face ? m.face : ''; }
+function memberFace_(b) {
+  const p8 = custAuth_(b.phone, b.pin);
+  const url = saveFace_(p8, b.image);
+  const m = memberOf_(p8), sh = memberSheet_();
+  if (m) sh.getRange(m.row, 5).setValue(url);
+  else {
+    const acc = accountOf_(p8);
+    sh.appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'), acc.name, "'" + (acc.phone || p8), knownPin_(p8), url]);
+  }
+  return { hasFace: true };
 }
 function memberOf_(p8) {
   const sh = memberSheet_(), last = sh.getLastRow();
   if (last < 2) return null;
   const rows = sh.getRange(2, 1, last - 1, MHEAD.length).getValues();
   for (let i = rows.length - 1; i >= 0; i--) {
-    if (phone8_(rows[i][2]) === p8) return { row: i + 2, name: String(rows[i][1]), phone: String(rows[i][2]).replace(/^'/, ''), pin: rows[i][3] };
+    if (phone8_(rows[i][2]) === p8) return { row: i + 2, name: String(rows[i][1]), phone: String(rows[i][2]).replace(/^'/, ''), pin: rows[i][3], face: String(rows[i][4] || '') };
   }
   return null;
 }
@@ -1256,7 +1285,8 @@ function register_(b) {
   try {
     if (knownPin_(p8)) throw new Error('ເບີນີ້ເປັນສະມາຊິກແລ້ວ ກົດ ເຂົ້າສູ່ລະບົບ (ລືມ PIN ກົດ ຂໍຕັ້ງ PIN ໃໝ່)');
     const name = first + ' ' + last;
-    memberSheet_().appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'), name, "'" + phone, pinHash_(p8, pin)]);
+    const face = b.face ? saveFace_(p8, b.face) : '';
+    memberSheet_().appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'), name, "'" + phone, pinHash_(p8, pin), face]);
     return { name: name, phone: phone };
   } finally { lock.releaseLock(); }
 }
@@ -1329,7 +1359,7 @@ function pointsOf_(p8) {
 }
 function staffMemberView_(p8) {
   const acc = accountOf_(p8);
-  return { phone: acc.phone || p8, name: acc.name, points: pointsOf_(p8), code: memberCode_(p8) };
+  return { phone: acc.phone || p8, name: acc.name, points: pointsOf_(p8), code: memberCode_(p8), photo: driveData_(faceUrl_(p8)) };
 }
 function staffMember_(b) {
   const staff = staffAuth_(b.pin);
@@ -1489,7 +1519,7 @@ function profile_(b) {
     throw new Error('ບໍ່ພົບບັນຊີ ກວດເບີໂທ ແລະ PIN ອີກຄັ້ງ · ຍັງບໍ່ເປັນສະມາຊິກ ກົດ ສະໝັກສະມາຊິກໃໝ່');
   }
   cache.remove(key);
-  return { name: name, orders: orders, savings: savings, alerts: deviceSeen_(p8, b.dev, b.devName), points: pointsOf_(p8), member: memberCode_(p8) };
+  return { name: name, orders: orders, savings: savings, alerts: deviceSeen_(p8, b.dev, b.devName), points: pointsOf_(p8), member: memberCode_(p8), hasFace: !!faceUrl_(p8) };
 }
 
 
