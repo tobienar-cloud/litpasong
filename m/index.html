@@ -44,7 +44,7 @@
     <noscript> You need to enable JavaScript to run this app. </noscript>
     <!-- The root element for your Expo app. -->
     <div id="root"></div>
-  <script src="/m/_expo/static/js/web/index-731769b04d75984c9c79e72b15afd230.js" defer></script>
+  <script src="/m/_expo/static/js/web/index-2d46edf4a4b32dcfca670ff4bd8b6db7.js" defer></script>
 <script>/* ຫິມະຕົກ ຊ່ວງຄຣິສມາສ — ປິດເອງຫຼັງ 31/12/2026 */
 (function(){
   var END = new Date(2027,0,1,0,0,0).getTime();          // 1/1/2027 00:00 ເວລາເຄື່ອງ
@@ -140,6 +140,20 @@
       try{navigator.clipboard.writeText(url).then(ok,function(){prompt('ຄັດລອກລິ້ງນີ້',url);});}catch(e){prompt('ຄັດລອກລິ້ງນີ້',url);}};
   }
   if(document.body)setTimeout(show,600);else addEventListener('DOMContentLoaded',function(){setTimeout(show,600);});
+})();
+</script>
+<script>/* ນັບເຄື່ອງທີ່ຕິດຕັ້ງແອັບ: ເປີດຈາກໄອຄອນໜ້າຈໍ → ສົ່ງລະຫັດເຄື່ອງແບບສຸ່ມ 1 ເທື່ອຕໍ່ມື້ (ບໍ່ມີຂໍ້ມູນສ່ວນຕົວ) */
+(function(){
+  try{
+    var sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+    if(!sa)return;
+    var id=localStorage.getItem('lps.dev');
+    if(!id){id='';for(var i=0;i<24;i++)id+='abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random()*36)];localStorage.setItem('lps.dev',id);}
+    var d=new Date(),day=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+    if(localStorage.getItem('lps.instday')===day)return;
+    var ua=navigator.userAgent||'',dev=/Android/.test(ua)?'android':(/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))?'ios':'other';
+    fetch('https://script.google.com/macros/s/AKfycbwZGKzQiZDxkUevDo-4PY_Xt5TtnErjBkAryQ8Sb8N1cwv67FImKLI7E33VxF4jfO361g/exec?action=inst&id='+id+'&dev='+dev).then(function(r){return r.json();}).then(function(j){if(j&&j.ok)localStorage.setItem('lps.instday',day);}).catch(function(){});
+  }catch(e){}
 })();
 </script>
 </body>

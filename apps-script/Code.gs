@@ -101,6 +101,7 @@ function doGet(e) {
     if (p.action === 'save_info') { const r = saveRef_(); return json_(Object.assign({ ok: true, cap: r.cap, perGram: r.perGram, priceAt: r.at, feePct: SAVE.FEE_PCT, feeMin: SAVE.FEE_MIN }, sellHours_())); }
     if (p.action === 'save_tx') return json_({ ok: true, tx: savePublic_(saveFind_(p.id, p.t)) });
     if (p.action === 'hit') return json_(Object.assign({ ok: true }, hit_(p.add === '1', p.dev)));
+    if (p.action === 'inst') return json_(Object.assign({ ok: true }, inst_(p.id, p.dev)));
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
     return json_({ ok: false, error: String(err.message || err) });
@@ -360,6 +361,55 @@ function hit_(add, dev) {
   }
 }
 
+// ---------- ນັບເຄື່ອງທີ່ຕິດຕັ້ງແອັບ (23/12/2026) ----------
+// ແອັບທີ່ເປີດຈາກໄອຄອນໜ້າຈໍ (standalone) ສົ່ງລະຫັດເຄື່ອງແບບສຸ່ມມາ 1 ເທື່ອຕໍ່ມື້ · ແຖວລະ 1 ເຄື່ອງ ໃນແຖບ "ຕິດຕັ້ງແອັບ"
+const INST_SHEET = 'ຕິດຕັ້ງແອັບ';
+function instSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(INST_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(INST_SHEET);
+    sh.appendRow(['ລະຫັດເຄື່ອງ', 'ວັນທີຕິດຕັ້ງ', 'ມືຖື', 'ເປີດລ່າສຸດ', 'ຈຳນວນມື້ທີ່ເປີດ']);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function inst_(id, dev) {
+  id = String(id || '').replace(/[^a-z0-9]/gi, '').slice(0, 32);
+  if (id.length < 12) return {};
+  dev = dev === 'android' ? 'Android' : dev === 'ios' ? 'iPhone / iPad' : 'ອື່ນໆ';
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return {};
+  try {
+    const sh = instSheet_();
+    const now = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+    const n = sh.getLastRow() - 1;
+    if (n > 0) {
+      const hit = sh.getRange(2, 1, n, 1).createTextFinder(id).matchEntireCell(true).findNext();
+      if (hit) {
+        const r = hit.getRow();
+        sh.getRange(r, 4, 1, 2).setValues([[now, Number(sh.getRange(r, 5).getValue() || 0) + 1]]);
+        return {};
+      }
+    }
+    sh.appendRow([id, now, dev, now, 1]);
+    return {};
+  } finally { lock.releaseLock(); }
+}
+function instStats_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(INST_SHEET);
+  const out = { all: 0, today: 0, ios: 0, android: 0 };
+  if (!sh || sh.getLastRow() < 2) return out;
+  const today = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy');
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getDisplayValues().forEach(function (r) {
+    if (!r[0]) return;
+    out.all++;
+    if (String(r[1]).indexOf(today) === 0) out.today++;
+    if (r[2] === 'Android') out.android++; else if (r[2] === 'iPhone / iPad') out.ios++;
+  });
+  return out;
+}
+
 // ---------- ແນບສະລິບ ----------
 function slip_(b) {
   const o = find_(b.bill, b.t);
@@ -548,6 +598,8 @@ function resetStart_(b) {
   if (p8.length < 8) throw new Error('ກະລຸນາໃສ່ເບີໂທໃຫ້ຖືກຕ້ອງ');
   limit_('rst_' + p8, 3, 3600, 'ຂໍຕັ້ງ PIN ໃໝ່ຫຼາຍເທື່ອແລ້ວ ກະລຸນາລໍຖ້າ 1 ຊົ່ວໂມງ ຫຼື ທັກແອັດມິນ WhatsApp 020 9717 0747');
   limit_('rst_all', 40, 3600);
+  // ເບີທີ່ຍັງບໍ່ເຄີຍສະໝັກ: ບໍ່ສ້າງຄຳຂໍ ບໍ່ແຈ້ງແອັດມິນ ໃຫ້ລູກຄ້າໄປສະໝັກສະມາຊິກແທນ (23/12/2026)
+  if (!accountOf_(p8).n) throw new Error('NO_ACCOUNT: ເບີນີ້ຍັງບໍ່ໄດ້ສະໝັກສະມາຊິກ ບໍ່ຕ້ອງຂໍ PIN ໃໝ່ ກະລຸນາກົດ "ສະໝັກສະມາຊິກໃໝ່" ແລ້ວຕັ້ງ PIN ໄດ້ເລີຍ');
   const rid = Utilities.getUuid().replace(/-/g, '');
   const secret = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   const code = 'LPS-' + String(Math.floor(1000 + Math.random() * 9000));
@@ -1424,7 +1476,7 @@ function staffOverview_(b) {
     ref: String(r[5] || ''), staff: String(r[6] || ''), code: phone8_(r[1]).length === 8 ? memberCode_(phone8_(r[1])) : '' }));
   return { staff: staff, scope: all ? 'all' : 'today', members: mrows.length, newToday: newToday,
     adds: add.length, customers: Object.keys(people).length, grams: r3_(add.reduce((a, r) => a + Number(r[4]), 0)),
-    prizes: red.length, list: list };
+    prizes: red.length, list: list, inst: instStats_() };
 }
 function staffSearch_(b) {
   const staff = staffAuth_(b.pin);
