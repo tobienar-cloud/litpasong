@@ -778,5 +778,45 @@ function sel(b){var a=b.previousElementSibling,r=document.createRange();r.select
   };
 })();
 </script>
+<script>/* ເປີດຢູ່ໃນ Facebook / Messenger / Instagram / TikTok … → ຂຶ້ນປ້າຍໃຫ້ເປີດໃນ Safari / Chrome ເພື່ອຕິດຕັ້ງ */
+(function(){
+  var ua=navigator.userAgent||'';
+  if(!/FBAN|FBAV|FB_IAB|FBIOS|Instagram|Line\/|TikTok|musical_ly|BytedanceWebview|Messenger/i.test(ua))return;
+  var ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  var android=/Android/.test(ua);
+  var url='https://litpasong.com/m/';
+  var br=ios?'Safari':'Chrome';
+  function show(){
+    if(document.getElementById('lps-iab'))return;
+    var d=document.createElement('div');d.id='lps-iab';
+    d.innerHTML='<style>#lps-iab{position:fixed;inset:0;z-index:2147483600;background:rgba(40,0,8,.78);font-family:"Noto Sans Lao","Noto Sans Lao Looped",system-ui,sans-serif;color:#fff;-webkit-tap-highlight-color:transparent}'+
+    '#lps-iab .ar{position:absolute;right:14px;top:6px;width:120px;height:150px}'+
+    '#lps-iab .bub{position:absolute;right:16px;top:150px;left:16px;background:#fff8ec;color:#3a0a10;border-radius:22px;padding:20px 20px 18px;box-shadow:0 10px 30px rgba(0,0,0,.4);border:3px solid #f3c344}'+
+    '#lps-iab h3{margin:0 0 6px;font-size:22px;color:#b50f22;line-height:1.35}#lps-iab p{margin:0;font-size:16px;line-height:1.6}'+
+    '#lps-iab ol{margin:10px 0 0;padding:0;list-style:none}#lps-iab li{display:flex;gap:10px;align-items:flex-start;font-size:17px;line-height:1.55;margin:8px 0}'+
+    '#lps-iab li i{flex:none;font-style:normal;width:28px;height:28px;border-radius:50%;background:#b50f22;color:#f3c344;font-weight:800;text-align:center;line-height:28px;font-size:16px}'+
+    '#lps-iab b{color:#b50f22}#lps-iab .go{display:block;margin-top:14px;background:#b50f22;color:#fff;text-align:center;border-radius:14px;padding:14px;font-size:18px;font-weight:700;text-decoration:none}'+
+    '#lps-iab .cp{display:block;margin-top:10px;background:#fff;color:#b50f22;border:2px solid #b50f22;text-align:center;border-radius:14px;padding:11px;font-size:16px;font-weight:700}'+
+    '#lps-iab .x{display:block;margin:14px auto 0;color:#7a5a4a;font-size:15px;text-decoration:underline;background:none;border:0}'+
+    '@keyframes lpsb{0%,100%{transform:translate(0,0)}50%{transform:translate(6px,-8px)}}#lps-iab .ar{animation:lpsb 1s ease-in-out infinite}</style>'+
+    '<svg class="ar" viewBox="0 0 120 150"><path d="M20 140 C 30 80, 60 50, 96 22" stroke="#f3c344" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M70 14 L104 12 L98 46" stroke="#f3c344" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'+
+    '<div class="bub"><h3>ເປີດຢູ່ໃນ Facebook ຕິດຕັ້ງແອັບບໍ່ໄດ້</h3><p>ໃຫ້ເປີດໃນ <b>'+br+'</b> ກ່ອນ ຈຶ່ງເພີ່ມແອັບລົງໜ້າຈໍມືຖືໄດ້</p>'+
+    '<ol><li><i>1</i><span>ກົດ <b>···</b> ມຸມຂວາເທິງ (ລູກສອນສີທອງ)</span></li>'+
+    '<li><i>2</i><span>ເລືອກ <b>ເປີດໃນ '+br+'</b> ຫຼື <b>ເປີດໃນເບຣາວເຊີພາຍນອກ</b><br><small>(Open in '+br+' / Open in external browser)</small></span></li>'+
+    '<li><i>3</i><span>ກົດ <b>ຕິດຕັ້ງ</b> ຕາມຂັ້ນຕອນ ແລ້ວເຂົ້າສູ່ລະບົບດ້ວຍເບີໂທ ແລະ PIN ເດີມ</span></li></ol>'+
+    '<a class="go" id="lps-go" href="#">ເປີດໃນ '+br+' ດຽວນີ້</a>'+
+    '<div class="cp" id="lps-cp">ຄັດລອກລິ້ງ litpasong.com/m</div>'+
+    '<button class="x" id="lps-x">ໃຊ້ຢູ່ນີ້ກ່ອນ</button></div>';
+    document.body.appendChild(d);
+    var go=document.getElementById('lps-go');
+    go.href=ios?'x-safari-https://litpasong.com/m/':(android?'intent://litpasong.com/m/#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='+encodeURIComponent(url)+';end':url);
+    document.getElementById('lps-x').onclick=function(){d.remove();};
+    var cp=document.getElementById('lps-cp');
+    cp.onclick=function(){var ok=function(){cp.textContent='ຄັດລອກແລ້ວ ✓ ວາງໃນ '+br+' ໄດ້ເລີຍ';};
+      try{navigator.clipboard.writeText(url).then(ok,function(){prompt('ຄັດລອກລິ້ງນີ້',url);});}catch(e){prompt('ຄັດລອກລິ້ງນີ້',url);}};
+  }
+  if(document.body)setTimeout(show,600);else addEventListener('DOMContentLoaded',function(){setTimeout(show,600);});
+})();
+</script>
 </body>
 </html>
