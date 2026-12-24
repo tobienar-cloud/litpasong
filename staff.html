@@ -164,7 +164,7 @@ dd.big{font-size:20px;color:var(--maroon)}
   <!-- ບັດສະມາຊິກ: ເພີ່ມນ້ຳໜັກສະສົມ / ແລກຂອງລາງວັນ -->
   <section class="card" id="v-member" hidden>
     <span class="pill ready">ບັດສະມາຊິກ</span>
-    <div class="who"><img id="m-photo" alt="ຮູບໃບໜ້າ" hidden><div><div class="nm" id="m-name" style="font-size:21px;font-weight:800"></div><div class="note" id="m-phone"></div><div class="note" id="m-nophoto" hidden>ລູກຄ້າຍັງບໍ່ມີຮູບໃບໜ້າ ໃຫ້ຖ່າຍໃນແອັບ: ຂ້ອຍ → ຖ່າຍຮູບໃບໜ້າ</div></div></div>
+    <div class="who"><img id="m-photo" alt="ຮູບໃບໜ້າ" hidden><div><div class="nm" id="m-name" style="font-size:21px;font-weight:800"></div><div class="note" id="m-phone"></div><div class="note" id="m-addr" hidden></div><div class="note" id="m-nophoto" hidden>ລູກຄ້າຍັງບໍ່ມີຮູບໃບໜ້າ ໃຫ້ຖ່າຍໃນແອັບ: ຂ້ອຍ → ຖ່າຍຮູບໃບໜ້າ</div></div></div>
     <div style="display:grid;gap:6px">
       <div style="display:flex;justify-content:space-between"><span class="note">ສະສົມແລ້ວ</span><b id="m-have" style="color:var(--maroon)"></b></div>
       <div style="height:12px;border-radius:6px;background:#f3e4dc;overflow:hidden"><div id="m-bar" style="height:100%;background:var(--gold);width:0"></div></div>
@@ -350,6 +350,7 @@ function memberRender(m) {
   MEM = m; rdArm = false;
   const p = m.points, have = Math.max(0, p.grams);
   $('m-name').textContent = m.name || '(ຍັງບໍ່ມີຊື່)'; $('m-phone').textContent = m.phone;
+  $('m-addr').hidden = !m.addr; $('m-addr').textContent = m.addr ? '📍 ' + m.addr + (m.dob ? ' · ເກີດ ' + m.dob : '') : '';
   $('m-photo').hidden = !m.photo; if (m.photo) $('m-photo').src = m.photo; $('m-nophoto').hidden = !!m.photo;
   $('m-have').textContent = laoW(have) + ' / ' + laoW(p.goal) + ' · ' + pts(have) + '/' + pts(p.goal) + ' ແຕ້ມ';
   $('m-bar').style.width = Math.min(100, have / p.goal * 100) + '%';

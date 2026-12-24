@@ -122,6 +122,7 @@ function doPost(e) {
     if (body.action === 'profile') return json_(Object.assign({ ok: true }, profile_(body)));
     if (body.action === 'register') return json_(Object.assign({ ok: true }, register_(body)));
     if (body.action === 'member_face') return json_(Object.assign({ ok: true }, memberFace_(body)));
+    if (body.action === 'member_info') return json_(Object.assign({ ok: true }, memberSetInfo_(body)));
     if (body.action === 'receipt_add') return json_(Object.assign({ ok: true }, receiptAdd_(body)));
     if (body.action === 'receipt_list') return json_(Object.assign({ ok: true }, receiptList_(body)));
     if (body.action === 'receipt_get') return json_(Object.assign({ ok: true }, receiptGet_(body)));
@@ -228,7 +229,16 @@ function prevCustomer_(phone, pin) {
     return { first: sp > 0 ? name.slice(0, sp) : name, last: sp > 0 ? name.slice(sp + 1) : '-', dob: dob,
       village: g('ບ້ານ'), district: g('ເມືອງ'), province: g('ແຂວງ'), photoUrl: String(g('ຮູບລູກຄ້າ') || '') };
   }
-  return null;
+  return memberPrev_(p8, h);
+}
+// ບໍ່ເຄີຍມີບິນ ແຕ່ສະໝັກສະມາຊິກພ້ອມທີ່ຢູ່ແລ້ວ → ໃຊ້ຂໍ້ມູນຈາກຊີດ "ສະມາຊິກ" (ບໍ່ຖາມຊ້ຳ)
+function memberPrev_(p8, h) {
+  const m = memberOf_(p8);
+  if (!m || m.pin !== h || !m.village) return null;
+  const dm = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(m.dob);
+  const sp = m.name.indexOf(' ');
+  return { first: sp > 0 ? m.name.slice(0, sp) : m.name, last: sp > 0 ? m.name.slice(sp + 1) : '-',
+    dob: dm ? dm[3] + '-' + ('0' + dm[2]).slice(-2) + '-' + ('0' + dm[1]).slice(-2) : '', village: m.village, district: m.district, province: m.province, photoUrl: m.face };
 }
 
 function create_(b) {
@@ -1312,7 +1322,7 @@ function deleteRequest_(b) {
 
 // ---------- ສະມາຊິກ: ສະໝັກໃນແອັບໄດ້ ໂດຍບໍ່ຕ້ອງອອມຄຳກ່ອນ (21/12/2026) ----------
 const MEMBER = { SHEET: 'ສະມາຊິກ' };
-const MHEAD = ['ວັນທີສະໝັກ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'pin', 'ຮູບໃບໜ້າ'];
+const MHEAD = ['ວັນທີສະໝັກ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'pin', 'ຮູບໃບໜ້າ', 'ວັນເດືອນປີເກີດ', 'ບ້ານ', 'ເມືອງ', 'ແຂວງ']; // 25/12/2026 ຖາມວັນເກີດ ແລະ ທີ່ຢູ່ ຕອນສະໝັກ
 function memberSheet_() {
   const ss = SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(MEMBER.SHEET);
@@ -1322,7 +1332,8 @@ function memberSheet_() {
     sh.setFrozenRows(1);
     sh.hideColumns(4);
   }
-  if (sh.getLastColumn() < MHEAD.length) sh.getRange(1, MHEAD.length).setValue(MHEAD[MHEAD.length - 1]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df');
+  const lc = sh.getLastColumn();
+  if (lc < MHEAD.length) sh.getRange(1, lc + 1, 1, MHEAD.length - lc).setValues([MHEAD.slice(lc)]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df');
   return sh;
 }
 // ຮູບໃບໜ້າ (ເຊວຟີ) ເກັບໃນ Drive ໂຟນເດີ "ຮູບໃບໜ້າລູກຄ້າ Litpasong" ໃຫ້ພະນັກງານທຽບຕອນມາຮັບຄຳ (ບໍ່ແມ່ນ KYC)
@@ -1357,7 +1368,8 @@ function memberOf_(p8) {
   if (last < 2) return null;
   const rows = sh.getRange(2, 1, last - 1, MHEAD.length).getValues();
   for (let i = rows.length - 1; i >= 0; i--) {
-    if (phone8_(rows[i][2]) === p8) return { row: i + 2, name: String(rows[i][1]), phone: String(rows[i][2]).replace(/^'/, ''), pin: rows[i][3], face: String(rows[i][4] || '') };
+    if (phone8_(rows[i][2]) === p8) return { row: i + 2, name: String(rows[i][1]), phone: String(rows[i][2]).replace(/^'/, ''), pin: rows[i][3], face: String(rows[i][4] || ''),
+      dob: rows[i][5] instanceof Date ? Utilities.formatDate(rows[i][5], CFG.TZ, 'dd/MM/yyyy') : String(rows[i][5] || '').replace(/^'/, ''), village: String(rows[i][6] || ''), district: String(rows[i][7] || ''), province: String(rows[i][8] || '') };
   }
   return null;
 }
@@ -1373,13 +1385,47 @@ function knownPin_(p8) {
   const sv = saveRows_().filter(t => phone8_(t.phone) === p8 && t.pin);
   return sv.length ? sv[sv.length - 1].pin : '';
 }
+// ວັນເກີດ (yyyy-mm-dd) ແລະ ທີ່ຢູ່ ທີ່ລູກຄ້າໃສ່ → ແຖວໃນຊີດ (ວັນເກີດເກັບເປັນ dd/mm/yyyy)
+function memberInfo_(b) {
+  const dob = String(b.dob || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || dob < '1900-01-01' || dob > Utilities.formatDate(new Date(), CFG.TZ, 'yyyy-MM-dd')) throw new Error('ກະລຸນາໃສ່ວັນເດືອນປີເກີດໃຫ້ຖືກຕ້ອງ');
+  const village = text_(b.village, 60), district = text_(b.district, 60), province = text_(b.province, 60);
+  if (!village || !district || !province) throw new Error('ກະລຸນາໃສ່ທີ່ຢູ່ ບ້ານ ເມືອງ ແຂວງ ໃຫ້ຄົບ');
+  const d = dob.split('-');
+  return { dob: dob, cells: ["'" + d[2] + '/' + d[1] + '/' + d[0], village, district, province] };
+}
+// ສະມາຊິກເກົ່າທີ່ຍັງບໍ່ມີທີ່ຢູ່ ເພີ່ມເອງໃນແອັບ
+function memberSetInfo_(b) {
+  const p8 = custAuth_(b.phone, b.pin);
+  const inf = memberInfo_(b);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = memberSheet_(), m = memberOf_(p8);
+    if (m) sh.getRange(m.row, 6, 1, 4).setValues([inf.cells]);
+    else {
+      const acc = accountOf_(p8);
+      sh.appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'), acc.name, "'" + (acc.phone || p8), knownPin_(p8), ''].concat(inf.cells));
+    }
+  } finally { lock.releaseLock(); }
+  return { hasInfo: true };
+}
+function hasInfo_(p8) {
+  const m = memberOf_(p8);
+  if (m && m.village) return true;
+  const sh = orders_(), last = sh.getLastRow();
+  if (last < 2) return false;
+  const rows = sh.getRange(2, 1, last - 1, HEAD.length).getValues();
+  return rows.some(r => phone8_(r[COL['ເບີໂທ'] - 1]) === p8 && r[COL['ບ້ານ'] - 1]);
+}
 function register_(b) {
   loginGate_();
   const first = text_(b.first, 40), last = text_(b.last, 40), phone = clean_(b.phone, 30), pin = String(b.pin || '');
   if (!first || !last) throw new Error('ກະລຸນາໃສ່ຊື່ ແລະ ນາມສະກຸນ');
   if (!/^[0-9+ ()-]{8,20}$/.test(phone) || phone8_(phone).length < 8) throw new Error('ເບີໂທບໍ່ຖືກຕ້ອງ');
   if (!/^[0-9]{6}$/.test(pin)) throw new Error('ລະຫັດ PIN ຕ້ອງເປັນຕົວເລກ 6 ໂຕ');
-  if (weakPin_(pin, phone, '')) throw new Error('PIN ນີ້ເດົາງ່າຍເກີນໄປ (ເລກຊ້ຳ ເລກລຽງ ຫຼື ທ້າຍເບີໂທ) ກະລຸນາຕັ້ງ PIN ໃໝ່');
+  const inf = memberInfo_(b);
+  if (weakPin_(pin, phone, inf.dob)) throw new Error('PIN ນີ້ເດົາງ່າຍເກີນໄປ (ເລກຊ້ຳ ເລກລຽງ ທ້າຍເບີໂທ ຫຼື ວັນເກີດ) ກະລຸນາຕັ້ງ PIN ໃໝ່');
   limit_('reg10', 20, 600, 'ຕອນນີ້ມີຄົນສະໝັກຫຼາຍ ກະລຸນາລອງໃໝ່ໃນ 10 ນາທີ');
   const p8 = phone8_(phone);
   const lock = LockService.getScriptLock();
@@ -1388,7 +1434,7 @@ function register_(b) {
     if (knownPin_(p8)) throw new Error('ເບີນີ້ເປັນສະມາຊິກແລ້ວ ກົດ ເຂົ້າສູ່ລະບົບ (ລືມ PIN ກົດ ຂໍຕັ້ງ PIN ໃໝ່)');
     const name = first + ' ' + last;
     const face = b.face ? saveFace_(p8, b.face) : '';
-    memberSheet_().appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'), name, "'" + phone, pinHash_(p8, pin), face]);
+    memberSheet_().appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'), name, "'" + phone, pinHash_(p8, pin), face].concat(inf.cells));
     return { name: name, phone: phone };
   } finally { lock.releaseLock(); }
 }
@@ -1462,7 +1508,9 @@ function pointsOf_(p8) {
 }
 function staffMemberView_(p8) {
   const acc = accountOf_(p8);
-  return { phone: acc.phone || p8, name: acc.name, points: pointsOf_(p8), code: memberCode_(p8), photo: driveData_(faceUrl_(p8)) };
+  const m = memberOf_(p8);
+  return { phone: acc.phone || p8, name: acc.name, points: pointsOf_(p8), code: memberCode_(p8), photo: driveData_(faceUrl_(p8)),
+    addr: m && m.village ? [m.village, m.district, m.province].join(', ') : '', dob: m ? m.dob : '' };
 }
 function staffMember_(b) {
   const staff = staffAuth_(b.pin);
@@ -1788,7 +1836,7 @@ function profile_(b) {
     throw new Error('ບໍ່ພົບບັນຊີ ກວດເບີໂທ ແລະ PIN ອີກຄັ້ງ · ຍັງບໍ່ເປັນສະມາຊິກ ກົດ ສະໝັກສະມາຊິກໃໝ່');
   }
   cache.remove(key);
-  return { name: name, orders: orders, savings: savings, alerts: deviceSeen_(p8, b.dev, b.devName), points: pointsOf_(p8), member: memberCode_(p8), hasFace: !!faceUrl_(p8) };
+  return { name: name, orders: orders, savings: savings, alerts: deviceSeen_(p8, b.dev, b.devName), points: pointsOf_(p8), member: memberCode_(p8), hasFace: !!faceUrl_(p8), hasInfo: hasInfo_(p8) };
 }
 
 
