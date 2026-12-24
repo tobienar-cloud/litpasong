@@ -131,6 +131,8 @@ function doPost(e) {
     if (body.action === 'staff_points_redeem') return json_(Object.assign({ ok: true }, staffPointsRedeem_(body)));
     if (body.action === 'staff_overview') return json_(Object.assign({ ok: true }, staffOverview_(body)));
     if (body.action === 'staff_search') return json_(Object.assign({ ok: true }, staffSearch_(body)));
+    if (body.action === 'staff_del_list') return json_(Object.assign({ ok: true }, staffDelList_(body)));
+    if (body.action === 'staff_del_do') return json_(Object.assign({ ok: true }, staffDelDo_(body)));
     if (body.action === 'staff_cash') return json_(Object.assign({ ok: true }, staffCash_(body)));
     if (body.action === 'reset_start') return json_(Object.assign({ ok: true }, resetStart_(body)));
     if (body.action === 'reset_status') return json_(Object.assign({ ok: true }, resetStatus_(body)));
@@ -1581,6 +1583,88 @@ function staffCash_(b) {
 
 // ---------- ໃບເສັດຂອງລູກຄ້າ: ຖ່າຍຮູບເກັບໄວ້ໃນແອັບ (ຂາຍ ຫຼື ປ່ຽນຄຳ ບໍ່ຕ້ອງເອົາໃບເສັດມາ) ----------
 const RECEIPT = { SHEET: 'ໃບເສັດລູກຄ້າ', FOLDER: 'ໃບເສັດລູກຄ້າ Litpasong', MAX: 300 };
+// ---------- ລຶບບັນຊີລູກຄ້າ ຈາກໜ້າພະນັກງານ (24/12/2026) ----------
+// ລຶບໄດ້ສະເພາະຄົນທີ່ສົ່ງຄຳຂໍລຶບບັນຊີມາແລ້ວ (ຊີດ "ຄຳຂໍລຶບບັນຊີ" ສະຖານະ ລໍຖ້າລຶບ) · ພະນັກງານຕ້ອງພິມ 4 ໂຕທ້າຍເບີຢືນຢັນ
+// ລຶບ: ແຖວສະມາຊິກ + ຮູບໃບໜ້າ, ຮູບໃບເສັດ + ແຖວໃບເສັດ, ໃນບິນ ແລະ ລາຍການອອມ ລ້າງ ວັນເກີດ ບ້ານ ເມືອງ ແຂວງ ຮູບ pin
+// ເກັບໄວ້ (ຫຼັກຖານການຊື້ຂາຍ): ຊື່ ເບີ ຍອດເງິນ ນ້ຳໜັກ ສະລິບ ແລະ ແຕ້ມ · ຫຼັງລຶບ ລູກຄ້າເຂົ້າລະບົບບໍ່ໄດ້ (ສະໝັກໃໝ່ໄດ້)
+const DEL_SHEET = 'ຄຳຂໍລຶບບັນຊີ';
+function delSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(DEL_SHEET);
+  if (!sh) { sh = ss.insertSheet(DEL_SHEET); sh.appendRow(['ເວລາຂໍ', 'ຊື່', 'ເບີໂທ', 'ຈຳນວນບິນ', 'ສະຖານະ']); sh.setFrozenRows(1); }
+  return sh;
+}
+function driveTrash_(url) {
+  const m = /\/d\/([A-Za-z0-9_-]{20,})/.exec(String(url || '')) || /[?&]id=([A-Za-z0-9_-]{20,})/.exec(String(url || ''));
+  if (!m) return 0;
+  try { DriveApp.getFileById(m[1]).setTrashed(true); return 1; } catch (e) { return 0; }
+}
+function staffDelList_(b) {
+  staffAuth_(b.pin);
+  const sh = delSheet_(), last = sh.getLastRow();
+  if (last < 2) return { list: [] };
+  const f = d => (d instanceof Date) ? Utilities.formatDate(d, CFG.TZ, 'dd/MM/yyyy HH:mm') : String(d || '');
+  const list = sh.getRange(2, 1, last - 1, 5).getValues().map((r, i) => ({ row: i + 2, at: f(r[0]), name: String(r[1] || ''), phone: String(r[2] || '').replace(/^'/, ''), status: String(r[4] || '') }))
+    .filter(x => x.status === 'ລໍຖ້າລຶບ').map(x => {
+      const p8 = phone8_(x.phone), a = accountOf_(p8), sv = saveBalance_(saveRows_().filter(t => phone8_(t.phone) === p8));
+      return Object.assign(x, { bills: a.n || 0, saveBal: sv.balance || 0 });
+    });
+  return { list: list.reverse() };
+}
+function staffDelDo_(b) {
+  const staff = staffAuth_(b.pin);
+  const p8 = phone8_(b.phone);
+  if (p8.length < 8) throw new Error('ເບີໂທບໍ່ຖືກຕ້ອງ');
+  if (String(b.confirm || '') !== p8.slice(-4)) throw new Error('ພິມ 4 ໂຕທ້າຍເບີໂທໃຫ້ຖືກ ເພື່ອຢືນຢັນການລຶບ');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ds = delSheet_(), dl = ds.getLastRow();
+    const reqs = dl > 1 ? ds.getRange(2, 1, dl - 1, 5).getValues().map((r, i) => ({ row: i + 2, phone: r[2], status: String(r[4] || '') })).filter(x => phone8_(x.phone) === p8 && x.status === 'ລໍຖ້າລຶບ') : [];
+    if (!reqs.length) throw new Error('ເບີນີ້ບໍ່ມີຄຳຂໍລຶບບັນຊີ (ລຶບໄດ້ສະເພາະຄົນທີ່ຂໍລຶບໃນແອັບ)');
+    const done = { member: 0, photos: 0, receipts: 0, bills: 0, saves: 0 };
+    // ສະມາຊິກ + ຮູບໃບໜ້າ (ລຶບຈາກລຸ່ມຂຶ້ນເທິງ)
+    const ms = memberSheet_(), ml = ms.getLastRow();
+    if (ml > 1) {
+      const mr = ms.getRange(2, 1, ml - 1, MHEAD.length).getValues();
+      for (let i = mr.length - 1; i >= 0; i--) if (phone8_(mr[i][2]) === p8) { done.photos += driveTrash_(mr[i][4]); ms.deleteRow(i + 2); done.member++; }
+    }
+    // ໃບເສັດ
+    const rs = receiptSheet_(), rl = rs.getLastRow();
+    if (rl > 1) {
+      const rr = rs.getRange(2, 1, rl - 1, RHEAD.length).getValues();
+      for (let i = rr.length - 1; i >= 0; i--) if (phone8_(rr[i][1]) === p8) {
+        try { if (rr[i][5]) { DriveApp.getFileById(String(rr[i][5])).setTrashed(true); done.photos++; } } catch (e) {}
+        rs.deleteRow(i + 2); done.receipts++;
+      }
+    }
+    // ບິນ: ລ້າງຂໍ້ມູນສ່ວນຕົວ ເກັບຍອດຊື້ຂາຍໄວ້
+    const os = orders_(), ol = os.getLastRow();
+    if (ol > 1) {
+      const orr = os.getRange(2, 1, ol - 1, HEAD.length).getValues();
+      orr.forEach((r, i) => {
+        if (phone8_(r[COL['ເບີໂທ'] - 1]) !== p8) return;
+        done.photos += driveTrash_(r[COL['ຮູບລູກຄ້າ'] - 1]);
+        ['ວັນເດືອນປີເກີດ', 'ບ້ານ', 'ເມືອງ', 'ແຂວງ', 'ຮູບລູກຄ້າ', 'pin'].forEach(h => os.getRange(i + 2, COL[h]).clearContent());
+        const nc = os.getRange(i + 2, COL['ໝາຍເຫດແອັດມິນ']);
+        nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + 'ລຶບຂໍ້ມູນສ່ວນຕົວຕາມຄຳຂໍ ' + staff);
+        done.bills++;
+      });
+    }
+    // ລາຍການອອມເງິນ: ລ້າງ pin
+    const ss = saveSheet_(), sl = ss.getLastRow();
+    if (sl > 1) {
+      const sr = ss.getRange(2, 1, sl - 1, SHEAD.length).getValues();
+      sr.forEach((r, i) => { if (phone8_(r[SCOL['ເບີໂທ'] - 1]) === p8) { ss.getRange(i + 2, SCOL['pin']).clearContent(); done.saves++; } });
+    }
+    const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+    reqs.forEach(x => ds.getRange(x.row, 5).setValue('ລຶບແລ້ວ ' + when + ' ໂດຍ ' + staff));
+    CacheService.getScriptCache().remove('acc_' + p8);
+    SpreadsheetApp.flush();
+    return { staff: staff, done: done };
+  } finally { lock.releaseLock(); }
+}
+
 const RHEAD = ['ເວລາ', 'ເບີໂທ', 'ຊື່ລູກຄ້າ', 'ໝາຍເຫດ', 'ຮູບ', 'fileId', 'ລຶບແລ້ວ'];
 function receiptSheet_() {
   const ss = SpreadsheetApp.getActive();

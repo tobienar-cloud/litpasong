@@ -97,6 +97,12 @@ dd.big{font-size:20px;color:var(--maroon)}
       <div class="row"><input id="bill" type="text" autocapitalize="characters" placeholder="LPS-20261128-0001" style="flex:2"><button class="btn maroon" id="find-btn" style="flex:1">ຄົ້ນຫາ</button></div>
       <p class="note">ເລກບິນຢູ່ໃຕ້ QR ໃນໃບຈອງຂອງລູກຄ້າ</p>
     </div>
+    <div class="card" id="del-card" hidden style="border:2px solid var(--maroon)">
+      <b style="color:var(--maroon);font-size:18px">🗑 ຄຳຂໍລຶບບັນຊີ</b>
+      <p class="note">ລູກຄ້າຂໍລຶບບັນຊີໃນແອັບ. ລຶບແລ້ວກູ້ຄືນບໍ່ໄດ້ · ບິນ ແລະ ຍອດເງິນເກັບໄວ້ເປັນຫຼັກຖານ ແຕ່ລຶບຂໍ້ມູນສ່ວນຕົວ ແລະ ຮູບ</p>
+      <div id="del-err" class="msg bad" hidden></div>
+      <div id="del-list" style="display:grid;gap:10px"></div>
+    </div>
     <div class="card">
       <label for="sq">ຄົ້ນຫາລູກຄ້າ (ເບີໂທ ຫຼື 4 ໂຕທ້າຍ)</label>
       <div class="row"><input id="sq" type="text" inputmode="numeric" placeholder="ເຊັ່ນ 7526" style="flex:2"><button class="btn maroon" id="sq-btn" style="flex:1">ຄົ້ນຫາ</button></div>
@@ -191,7 +197,7 @@ async function post(params) {
   if (!j.ok) throw new Error(j.error || 'ເກີດຂໍ້ຜິດພາດ');
   return j;
 }
-function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') loadOv(); }
+function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') { loadOv(); loadDel(); } }
 function err(id, t) { $(id).textContent = t || ''; $(id).hidden = !t; }
 function billFrom(text) { const m = /(LPS|SAV)-\d{8}-\d{4}|LPM-\d{8}-[0-9A-F]{10}/i.exec(String(text || '')); return m ? m[0].toUpperCase() : ''; }
 const kip = n => Number(n || 0).toLocaleString('en-US') + ' ກີບ';
@@ -396,6 +402,31 @@ async function search() {
 }
 $('sq-btn').onclick = search;
 $('sq').onkeydown = e => { if (e.key === 'Enter') search(); };
+
+// ---- ຄຳຂໍລຶບບັນຊີ ----
+async function loadDel() {
+  err('del-err');
+  try {
+    const j = await post({ action: 'staff_del_list' });
+    $('del-card').hidden = !j.list.length;
+    $('del-list').innerHTML = j.list.map((x, i) => '<div class="del-item" style="background:#fff8ec;border:1px solid var(--line);border-radius:12px;padding:12px">'
+      + '<b>' + esc(x.name || '—') + '</b> · ' + esc(x.phone) + '<br><span class="note">ຂໍເມື່ອ ' + esc(x.at) + ' · ບິນ ' + x.bills + ' ໃບ</span>'
+      + (x.saveBal > 0 ? '<div class="msg bad" style="margin-top:8px">⚠️ ຍັງມີຍອດອອມເປັນເງິນ ' + Number(x.saveBal).toLocaleString('en-US') + ' ກີບ · ຄືນເງິນ ຫຼື ຄຳ ໃຫ້ລູກຄ້າກ່ອນລຶບ</div>' : '')
+      + '<div class="row" style="margin-top:8px"><input data-c="' + i + '" type="text" inputmode="numeric" maxlength="4" placeholder="4 ໂຕທ້າຍເບີ" style="flex:1">'
+      + '<button class="btn maroon" data-d="' + i + '" style="flex:1">ລຶບບັນຊີ</button></div></div>').join('');
+    $('del-list').querySelectorAll('button[data-d]').forEach(b => b.onclick = async () => {
+      const x = j.list[Number(b.dataset.d)], c = $('del-list').querySelector('input[data-c="' + b.dataset.d + '"]').value.trim();
+      err('del-err');
+      if (c.length !== 4) { err('del-err', 'ພິມ 4 ໂຕທ້າຍເບີໂທຂອງ ' + (x.name || 'ລູກຄ້າ') + ' ເພື່ອຢືນຢັນ'); return; }
+      b.disabled = true; b.textContent = 'ກຳລັງລຶບ…';
+      try {
+        const r = await post({ action: 'staff_del_do', phone: x.phone, confirm: c });
+        const d = r.done;
+        b.closest('.del-item').innerHTML = '<b style="color:#1f7a3a">✓ ລຶບບັນຊີ ' + esc(x.name || x.phone) + ' ແລ້ວ</b><br><span class="note">ສະມາຊິກ ' + d.member + ' · ຮູບ ' + d.photos + ' · ໃບເສັດ ' + d.receipts + ' · ບິນທີ່ລ້າງຂໍ້ມູນສ່ວນຕົວ ' + d.bills + ' · ລາຍການອອມ ' + d.saves + '</span>';
+      } catch (e) { b.disabled = false; b.textContent = 'ລຶບບັນຊີ'; err('del-err', e.message); }
+    });
+  } catch (e) { $('del-card').hidden = true; }
+}
 
 const again = () => { history.replaceState(null, '', location.pathname); $('bill').value = ''; show('v-scan'); startCam(); };
 $('next-btn').onclick = () => { history.replaceState(null, '', location.pathname); $('bill').value=''; show('v-scan'); };
