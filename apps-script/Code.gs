@@ -1511,7 +1511,7 @@ function staffOverview_(b) {
     ref: String(r[5] || ''), staff: String(r[6] || ''), code: phone8_(r[1]).length === 8 ? memberCode_(phone8_(r[1])) : '' }));
   return { staff: staff, scope: all ? 'all' : 'today', members: mrows.length, newToday: newToday,
     adds: add.length, customers: Object.keys(people).length, grams: r3_(add.reduce((a, r) => a + Number(r[4]), 0)),
-    prizes: red.length, list: list, inst: instStats_() };
+    prizes: red.length, list: list, inst: instStats_(), owe: oweSummary_() };
 }
 function staffSearch_(b) {
   const staff = staffAuth_(b.pin);
@@ -1583,6 +1583,40 @@ function staffCash_(b) {
 
 // ---------- ໃບເສັດຂອງລູກຄ້າ: ຖ່າຍຮູບເກັບໄວ້ໃນແອັບ (ຂາຍ ຫຼື ປ່ຽນຄຳ ບໍ່ຕ້ອງເອົາໃບເສັດມາ) ----------
 const RECEIPT = { SHEET: 'ໃບເສັດລູກຄ້າ', FOLDER: 'ໃບເສັດລູກຄ້າ Litpasong', MAX: 300 };
+// ---------- ສະຫຼຸບຍອດທີ່ຮ້ານຕິດລູກຄ້າ (24/12/2026) ----------
+// ຄຳ: ບິນ "ຈ່າຍແລ້ວ ພ້ອມຮັບ" + ແລກຄຳຈາກເງິນອອມ "ລໍຖ້າຮັບຄຳ" · ເງິນ: ຍອດອອມເປັນເງິນຄົງເຫຼືອ (ຢືນຢັນແລ້ວ ລົບ ແລກ/ຖອນ)
+// ບໍ່ນັບລາຍການທົດສອບ (ໝາຍເຫດ ຫຼື ຊື່ມີຄຳວ່າ ທົດສອບ / ບໍ່ແມ່ນລູກຄ້າຈິງ)
+function oweSummary_() {
+  const test = (...a) => a.some(x => /ທົດສອບ|ບໍ່ແມ່ນລູກຄ້າຈິງ/.test(String(x || '')));
+  const gold = { bills: 0, grams: 0, paid: 0, list: [] };
+  const os = orders_(), ol = os.getLastRow();
+  if (ol > 1) os.getRange(2, 1, ol - 1, HEAD.length).getValues().forEach(r => {
+    const g = h => r[COL[h] - 1];
+    if (g('ສະຖານະ') !== STATUS.READY || test(g('ຊື່ລູກຄ້າ'), g('ໝາຍເຫດແອັດມິນ'))) return;
+    const gr = Number(g('ນ້ຳໜັກ (g)')) || 0, paid = Number(g('ຍອດໂອນ (ກີບ)')) || 0;
+    gold.bills++; gold.grams += gr; gold.paid += paid;
+    gold.list.push({ id: g('ເລກບິນ'), name: String(g('ຊື່ລູກຄ້າ') || ''), phone: String(g('ເບີໂທ') || '').replace(/^'/, ''), item: String(g('ລາຍການ') || ''), grams: gr, paid: paid });
+  });
+  const rows = saveRows_().filter(t => !test(t.name));
+  rows.forEach(t => {
+    if (t.type !== STYPE.RED || t.status !== SSTATUS.RED_WAIT) return;
+    const gr = Number(t.grams) || 0;
+    gold.bills++; gold.grams += gr; gold.paid += t.amount;
+    gold.list.push({ id: t.id, name: String(t.name || ''), phone: t.phone, item: String(t.item || '') + ' (ແລກຈາກເງິນອອມ)', grams: gr, paid: t.amount });
+  });
+  const by = {};
+  rows.forEach(t => { const k = phone8_(t.phone); (by[k] = by[k] || []).push(t); });
+  const money = { total: 0, pending: 0, people: 0, list: [] };
+  Object.keys(by).forEach(k => {
+    const b = saveBalance_(by[k]);
+    money.pending += b.pending;
+    if (b.balance > 0) { money.total += b.balance; money.people++; const l = by[k][by[k].length - 1]; money.list.push({ name: String(l.name || ''), phone: l.phone, balance: b.balance }); }
+  });
+  money.list.sort((a, b) => b.balance - a.balance);
+  gold.grams = Math.round(gold.grams * 1000) / 1000;
+  return { gold: gold, money: money, total: gold.paid + money.total };
+}
+
 // ---------- ລຶບບັນຊີລູກຄ້າ ຈາກໜ້າພະນັກງານ (24/12/2026) ----------
 // ລຶບໄດ້ສະເພາະຄົນທີ່ສົ່ງຄຳຂໍລຶບບັນຊີມາແລ້ວ (ຊີດ "ຄຳຂໍລຶບບັນຊີ" ສະຖານະ ລໍຖ້າລຶບ) · ພະນັກງານຕ້ອງພິມ 4 ໂຕທ້າຍເບີຢືນຢັນ
 // ລຶບ: ແຖວສະມາຊິກ + ຮູບໃບໜ້າ, ຮູບໃບເສັດ + ແຖວໃບເສັດ, ໃນບິນ ແລະ ລາຍການອອມ ລ້າງ ວັນເກີດ ບ້ານ ເມືອງ ແຂວງ ຮູບ pin

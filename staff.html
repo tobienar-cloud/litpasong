@@ -109,6 +109,11 @@ dd.big{font-size:20px;color:var(--maroon)}
       <div id="sq-err" class="msg bad" hidden></div>
       <div id="sq-list" style="display:grid;gap:8px"></div>
     </div>
+    <div class="card" id="owe-card" hidden style="border:2px solid #c9962b">
+      <b style="color:var(--maroon);font-size:18px">📒 ຍອດທີ່ຮ້ານຕິດລູກຄ້າ (ຕອນນີ້)</b>
+      <div id="owe-stats" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px"></div>
+      <details style="margin-top:8px"><summary class="note" style="cursor:pointer">ເບິ່ງລາຍຊື່</summary><div id="owe-list" style="display:grid;gap:6px;margin-top:8px"></div></details>
+    </div>
     <div class="card">
       <div style="display:flex;gap:8px"><button class="btn maroon" id="ov-today" style="flex:1;padding:8px">ມື້ນີ້</button><button class="btn line" id="ov-all" style="flex:1;padding:8px">ທັງໝົດ</button></div>
       <div id="ov-stats" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px"></div>
@@ -384,6 +389,16 @@ async function loadOv() {
       + stat('ເພີ່ມແຕ້ມ', j.adds + ' ເທື່ອ · ' + pts(j.grams) + ' ແຕ້ມ')
       + stat('ສະມາຊິກທັງໝົດ', j.members + ' ຄົນ') + stat(OV_SCOPE === 'today' ? 'ສະໝັກໃໝ່ມື້ນີ້' : 'ແລກຂອງລາງວັນ', (OV_SCOPE === 'today' ? j.newToday : j.prizes) + (OV_SCOPE === 'today' ? ' ຄົນ' : ' ເທື່ອ'))
       + (j.inst ? stat(OV_SCOPE === 'today' ? 'ຕິດຕັ້ງແອັບມື້ນີ້' : 'ຕິດຕັ້ງແອັບທັງໝົດ', (OV_SCOPE === 'today' ? j.inst.today : j.inst.all) + ' ເຄື່ອງ') + stat('ແຍກຕາມມືຖື (ທັງໝົດ)', 'iPhone ' + j.inst.ios + ' · Android ' + j.inst.android) : '');
+    if (j.owe) {
+      const o = j.owe, k = n => Number(n || 0).toLocaleString('en-US');
+      $('owe-card').hidden = false;
+      $('owe-stats').innerHTML = stat('⚖️ ຄຳທີ່ລູກຄ້າຍັງບໍ່ມາຮັບ', (laoW(o.gold.grams) || '0') + '<br><span class="note">' + o.gold.grams + ' g · ' + o.gold.bills + ' ບິນ</span>')
+        + stat('ມູນຄ່າຄຳ (ລາຄາທີ່ລູກຄ້າຈ່າຍ)', k(o.gold.paid) + ' ກີບ')
+        + stat('💵 ເງິນອອມຂອງລູກຄ້າ', k(o.money.total) + ' ກີບ<br><span class="note">' + o.money.people + ' ຄົນ' + (o.money.pending ? ' · ລໍຖ້າກວດອີກ ' + k(o.money.pending) : '') + '</span>')
+        + '<div style="background:#7a0614;color:#fff;border-radius:10px;padding:10px"><div style="font-size:13px;color:#f3c344">ລວມທັງໝົດທີ່ຕິດລູກຄ້າ</div><b style="font-size:20px">' + k(o.total) + ' ກີບ</b></div>';
+      $('owe-list').innerHTML = '<b class="note">ຄຳທີ່ຍັງບໍ່ມາຮັບ</b>' + (o.gold.list.map(x => '<div class="note" style="background:#fff8ec;border-radius:8px;padding:6px 10px">' + esc(x.name) + ' · ' + esc(x.phone) + '<br>' + esc(x.item) + ' · ' + k(x.paid) + ' ກີບ · ' + esc(x.id) + '</div>').join('') || '<p class="note">—</p>')
+        + '<b class="note" style="margin-top:6px">ເງິນອອມ</b>' + (o.money.list.map(x => '<div class="note" style="background:#fff8ec;border-radius:8px;padding:6px 10px">' + esc(x.name) + ' · ' + esc(x.phone) + ' · <b>' + k(x.balance) + ' ກີບ</b></div>').join('') || '<p class="note">—</p>');
+    }
     $('ov-list').innerHTML = j.list.length ? j.list.map((x, i) => '<button class="btn line" data-i="' + i + '" style="display:flex;justify-content:space-between;text-align:left;padding:10px 12px;font-size:15px;gap:8px"><span>' + esc(x.at) + ' · <b>' + esc(x.name || '—') + '</b><br><span class="note">' + esc(x.phone) + ' · ' + esc(x.type) + (x.staff ? ' · ' + esc(x.staff) : '') + '</span></span><b style="white-space:nowrap;color:' + (x.grams < 0 ? 'var(--maroon)' : '#1f7a3a') + '">' + (x.grams < 0 ? '−' : '+') + pts(Math.abs(x.grams)) + ' ແຕ້ມ</b></button>').join('')
       : '<p class="note" style="text-align:center">' + (OV_SCOPE === 'today' ? 'ມື້ນີ້ຍັງບໍ່ມີການເພີ່ມແຕ້ມ' : 'ຍັງບໍ່ມີລາຍການ') + '</p>';
     $('ov-list').querySelectorAll('button').forEach(b => b.onclick = () => { const x = j.list[Number(b.dataset.i)]; if (x.code) memberOpen(x.code); });
