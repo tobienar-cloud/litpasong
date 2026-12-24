@@ -123,6 +123,7 @@ function doPost(e) {
     if (body.action === 'register') return json_(Object.assign({ ok: true }, register_(body)));
     if (body.action === 'member_face') return json_(Object.assign({ ok: true }, memberFace_(body)));
     if (body.action === 'member_info') return json_(Object.assign({ ok: true }, memberSetInfo_(body)));
+    if (body.action === 'member_get') return json_(Object.assign({ ok: true }, memberGetInfo_(body)));
     if (body.action === 'receipt_add') return json_(Object.assign({ ok: true }, receiptAdd_(body)));
     if (body.action === 'receipt_list') return json_(Object.assign({ ok: true }, receiptList_(body)));
     if (body.action === 'receipt_get') return json_(Object.assign({ ok: true }, receiptGet_(body)));
@@ -623,7 +624,7 @@ function accountOf_(p8) {
   });
   saveRows_().forEach(t => { if (phone8_(t.phone) === p8) { n++; name = t.name || name; phone = t.phone || phone; } });
   const m = memberOf_(p8);
-  if (m) { n++; name = name || m.name; phone = phone || m.phone; }
+  if (m) { n++; name = m.name || name; phone = phone || m.phone; }
   return { name: name, phone: phone, n: n };
 }
 function resetGet_(rid) {
@@ -1322,7 +1323,7 @@ function deleteRequest_(b) {
 
 // ---------- ສະມາຊິກ: ສະໝັກໃນແອັບໄດ້ ໂດຍບໍ່ຕ້ອງອອມຄຳກ່ອນ (21/12/2026) ----------
 const MEMBER = { SHEET: 'ສະມາຊິກ' };
-const MHEAD = ['ວັນທີສະໝັກ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'pin', 'ຮູບໃບໜ້າ', 'ວັນເດືອນປີເກີດ', 'ບ້ານ', 'ເມືອງ', 'ແຂວງ']; // 25/12/2026 ຖາມວັນເກີດ ແລະ ທີ່ຢູ່ ຕອນສະໝັກ
+const MHEAD = ['ວັນທີສະໝັກ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'pin', 'ຮູບໃບໜ້າ', 'ວັນເດືອນປີເກີດ', 'ບ້ານ', 'ເມືອງ', 'ແຂວງ', 'ເບີໂທອື່ນ']; // 25/12/2026 ຖາມວັນເກີດ ແລະ ທີ່ຢູ່ ຕອນສະໝັກ
 function memberSheet_() {
   const ss = SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(MEMBER.SHEET);
@@ -1369,7 +1370,7 @@ function memberOf_(p8) {
   const rows = sh.getRange(2, 1, last - 1, MHEAD.length).getValues();
   for (let i = rows.length - 1; i >= 0; i--) {
     if (phone8_(rows[i][2]) === p8) return { row: i + 2, name: String(rows[i][1]), phone: String(rows[i][2]).replace(/^'/, ''), pin: rows[i][3], face: String(rows[i][4] || ''),
-      dob: rows[i][5] instanceof Date ? Utilities.formatDate(rows[i][5], CFG.TZ, 'dd/MM/yyyy') : String(rows[i][5] || '').replace(/^'/, ''), village: String(rows[i][6] || ''), district: String(rows[i][7] || ''), province: String(rows[i][8] || '') };
+      dob: rows[i][5] instanceof Date ? Utilities.formatDate(rows[i][5], CFG.TZ, 'dd/MM/yyyy') : String(rows[i][5] || '').replace(/^'/, ''), village: String(rows[i][6] || ''), district: String(rows[i][7] || ''), province: String(rows[i][8] || ''), phone2: String(rows[i][9] || '').replace(/^'/, '') };
   }
   return null;
 }
@@ -1394,21 +1395,45 @@ function memberInfo_(b) {
   const d = dob.split('-');
   return { dob: dob, cells: ["'" + d[2] + '/' + d[1] + '/' + d[0], village, district, province] };
 }
-// ສະມາຊິກເກົ່າທີ່ຍັງບໍ່ມີທີ່ຢູ່ ເພີ່ມເອງໃນແອັບ
+// ໜ້າ "ຂໍ້ມູນສ່ວນຕົວ" ໃນແອັບ: ລູກຄ້າເບິ່ງ ແລະ ແກ້ ຊື່ ນາມສະກຸນ ວັນເກີດ ທີ່ຢູ່ ເບີໂທອື່ນ (25/12/2026)
+// ເບີໂທທີ່ໃຊ້ເຂົ້າລະບົບ ແກ້ບໍ່ໄດ້ (ເປັນກະແຈຂອງບິນ ເງິນອອມ ແລະ ແຕ້ມ) · ບັນທຶກໃນຊີດ "ສະມາຊິກ" · ບິນເກົ່າບໍ່ປ່ຽນ
+function memberGetInfo_(b) {
+  const p8 = custAuth_(b.phone, b.pin);
+  const m = memberOf_(p8), h = knownPin_(p8);
+  const prev = (m && m.village) ? null : prevCustomer_(b.phone, b.pin);
+  const acc = accountOf_(p8);
+  const name = (m && m.name) || acc.name || '', sp = name.indexOf(' ');
+  let dob = '';
+  const src = (m && m.dob) ? m.dob : '';
+  const dm = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(src);
+  if (dm) dob = dm[3] + '-' + ('0' + dm[2]).slice(-2) + '-' + ('0' + dm[1]).slice(-2); else if (prev) dob = prev.dob || '';
+  return { info: {
+    first: sp > 0 ? name.slice(0, sp) : name, last: sp > 0 ? name.slice(sp + 1) : '',
+    phone: acc.phone || (m && m.phone) || p8, dob: dob,
+    village: (m && m.village) || (prev && prev.village) || '', district: (m && m.district) || (prev && prev.district) || '',
+    province: (m && m.province) || (prev && prev.province) || '', phone2: (m && m.phone2) || '' } };
+}
 function memberSetInfo_(b) {
   const p8 = custAuth_(b.phone, b.pin);
   const inf = memberInfo_(b);
+  const first = text_(b.first, 40), last = text_(b.last, 40);
+  if (!first || !last) throw new Error('ກະລຸນາໃສ່ຊື່ ແລະ ນາມສະກຸນ');
+  const phone2 = clean_(b.phone2, 30);
+  if (phone2 && (!/^[0-9+ ()-]{8,20}$/.test(phone2) || phone8_(phone2).length < 8)) throw new Error('ເບີໂທອື່ນບໍ່ຖືກຕ້ອງ');
+  const name = first + ' ' + last;
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     const sh = memberSheet_(), m = memberOf_(p8);
-    if (m) sh.getRange(m.row, 6, 1, 4).setValues([inf.cells]);
-    else {
+    if (m) {
+      sh.getRange(m.row, 2).setValue(name);
+      sh.getRange(m.row, 6, 1, 5).setValues([inf.cells.concat([phone2 ? "'" + phone2 : ''])]);
+    } else {
       const acc = accountOf_(p8);
-      sh.appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'), acc.name, "'" + (acc.phone || p8), knownPin_(p8), ''].concat(inf.cells));
+      sh.appendRow([Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm'), name, "'" + (acc.phone || p8), knownPin_(p8), ''].concat(inf.cells, [phone2 ? "'" + phone2 : '']));
     }
   } finally { lock.releaseLock(); }
-  return { hasInfo: true };
+  return { name: name, hasInfo: true };
 }
 function hasInfo_(p8) {
   const m = memberOf_(p8);
@@ -1510,7 +1535,7 @@ function staffMemberView_(p8) {
   const acc = accountOf_(p8);
   const m = memberOf_(p8);
   return { phone: acc.phone || p8, name: acc.name, points: pointsOf_(p8), code: memberCode_(p8), photo: driveData_(faceUrl_(p8)),
-    addr: m && m.village ? [m.village, m.district, m.province].join(', ') : '', dob: m ? m.dob : '' };
+    addr: m && m.village ? [m.village, m.district, m.province].join(', ') : '', dob: m ? m.dob : '', phone2: m ? m.phone2 : '' };
 }
 function staffMember_(b) {
   const staff = staffAuth_(b.pin);
@@ -1830,7 +1855,7 @@ function profile_(b) {
   }
   const mem = memberOf_(p8);
   const isMember = !!(mem && mem.pin === h);
-  if (isMember && !name) name = mem.name;
+  if (isMember && mem.name) name = mem.name; // ຊື່ທີ່ລູກຄ້າແກ້ໃນ ຂໍ້ມູນສ່ວນຕົວ ມາກ່ອນ
   if (!orders.length && !savings && !isMember) {
     cache.put(key, String(fails + 1), 900); loginFail_();
     throw new Error('ບໍ່ພົບບັນຊີ ກວດເບີໂທ ແລະ PIN ອີກຄັ້ງ · ຍັງບໍ່ເປັນສະມາຊິກ ກົດ ສະໝັກສະມາຊິກໃໝ່');

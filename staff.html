@@ -350,7 +350,7 @@ function memberRender(m) {
   MEM = m; rdArm = false;
   const p = m.points, have = Math.max(0, p.grams);
   $('m-name').textContent = m.name || '(ຍັງບໍ່ມີຊື່)'; $('m-phone').textContent = m.phone;
-  $('m-addr').hidden = !m.addr; $('m-addr').textContent = m.addr ? '📍 ' + m.addr + (m.dob ? ' · ເກີດ ' + m.dob : '') : '';
+  $('m-addr').hidden = !m.addr; $('m-addr').textContent = m.addr ? '📍 ' + m.addr + (m.dob ? ' · ເກີດ ' + m.dob : '') + (m.phone2 ? ' · ເບີອື່ນ ' + m.phone2 : '') : '';
   $('m-photo').hidden = !m.photo; if (m.photo) $('m-photo').src = m.photo; $('m-nophoto').hidden = !!m.photo;
   $('m-have').textContent = laoW(have) + ' / ' + laoW(p.goal) + ' · ' + pts(have) + '/' + pts(p.goal) + ' ແຕ້ມ';
   $('m-bar').style.width = Math.min(100, have / p.goal * 100) + '%';
