@@ -95,6 +95,7 @@ function doGet(e) {
   const p = e.parameter || {};
   try {
     if (p.action !== 'items' && p.action !== 'hit') switchGate_();
+    expireSweep_();
     if (p.action === 'items') return json_({ ok: true, items: items_(), rules: rules_(), buy: buy_(), stamp: priceStamp_() });
     if (p.action === 'order') return json_({ ok: true, order: publicOrder_(find_(p.bill, p.t)) });
     if (/^save_/.test(String(p.action || '')) && !CFG.SAVINGS_OPEN) return json_({ ok: false, error: SAVINGS_CLOSED });
@@ -113,6 +114,7 @@ function doPost(e) {
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'bad request' }); }
   try {
     switchGate_();
+    expireSweep_();
     if (body.action === 'create') return json_({ ok: true, order: create_(body) });
     if (body.action === 'appt') return json_({ ok: true, order: setAppt_(body) });
     if (body.action === 'slip') return json_({ ok: true, order: slip_(body) });
@@ -359,6 +361,37 @@ function hit_(add, dev) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------- ປ່ຽນສະຖານະໃນຊີດເປັນ "ໝົດເວລາໂອນ" ເອງ (24/12/2026) ----------
+// ບິນ ແລະ ລາຍການຝາກ ທີ່ຍັງ "ລໍຖ້າໂອນເງິນ" ເກີນເວລາ → "ໝົດເວລາໂອນ" · ແລ່ນຢ່າງຫຼາຍ 1 ເທື່ອ / 2 ນາທີ ເວລາມີຄົນໃຊ້ແອັບ
+// ລູກຄ້າຍັງແນບສະລິບຊ້າໄດ້ພາຍໃນ 24 ຊົ່ວໂມງ ຄືເກົ່າ
+function expireSweep_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (cache.get('sweep')) return;
+    cache.put('sweep', '1', 120);
+    const now = Date.now();
+    const os = SpreadsheetApp.getActive().getSheetByName(CFG.ORDER_SHEET);
+    if (os && os.getLastRow() > 1) {
+      const n = os.getLastRow() - 1, st = os.getRange(2, COL['ສະຖານະ'], n, 1).getValues(), due = os.getRange(2, COL['ໂອນກ່ອນ'], n, 1).getValues();
+      st.forEach((r, i) => { if (r[0] === STATUS.WAIT_PAY && due[i][0] instanceof Date && now > due[i][0].getTime() + 5 * 60000) os.getRange(i + 2, COL['ສະຖານະ']).setValue(STATUS.EXPIRED); });
+    }
+    const ss = saveSheet_();
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty('SAVE_VALID') !== '2') {
+      ss.getRange(2, SCOL['ສະຖານະ'], 3000, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(Object.values(SSTATUS), true).build());
+      props.setProperty('SAVE_VALID', '2');
+    }
+    if (ss.getLastRow() > 1) {
+      const n = ss.getLastRow() - 1, rows = ss.getRange(2, 1, n, SHEAD.length).getValues();
+      rows.forEach((r, i) => {
+        const t = r[SCOL['ເວລາ'] - 1];
+        if (r[SCOL['ປະເພດ'] - 1] === STYPE.DEP && r[SCOL['ສະຖານະ'] - 1] === SSTATUS.DEP_WAIT && t instanceof Date && now - t.getTime() > SAVE.PAY_MINUTES * 60000)
+          ss.getRange(i + 2, SCOL['ສະຖານະ']).setValue(SSTATUS.DEP_EXP);
+      });
+    }
+  } catch (e) { console.warn('expireSweep_: ' + e); }
 }
 
 // ---------- ນັບເຄື່ອງທີ່ຕິດຕັ້ງແອັບ (23/12/2026) ----------
@@ -981,7 +1014,7 @@ const STYPE = { DEP: 'ຝາກ', RED: 'ແລກຄຳ', WD: 'ຖອນເງ�
 // ຄ່າທຳນຽມຖອນ: % ຂອງຍອດ ປັດຂຶ້ນເປັນພັນ ບໍ່ຕ່ຳກວ່າ FEE_MIN
 function saveFee_(amount) { return Math.max(SAVE.FEE_MIN, Math.ceil(amount * SAVE.FEE_PCT / 100 / 1000) * 1000); }
 const SSTATUS = {
-  DEP_WAIT: 'ລໍຖ້າໂອນເງິນ', DEP_CHECK: 'ລໍຖ້າກວດເງິນ', DEP_OK: 'ຢືນຢັນແລ້ວ',
+  DEP_WAIT: 'ລໍຖ້າໂອນເງິນ', DEP_CHECK: 'ລໍຖ້າກວດເງິນ', DEP_OK: 'ຢືນຢັນແລ້ວ', DEP_EXP: 'ໝົດເວລາໂອນ',
   RED_WAIT: 'ລໍຖ້າຮັບຄຳ', RED_DONE: 'ຮັບຄຳແລ້ວ',
   WD_WAIT: 'ລໍຖ້າຖອນເງິນ', WD_DONE: 'ຖອນແລ້ວ',
   CANCEL: 'ຍົກເລີກ',
@@ -1120,7 +1153,7 @@ function saveAccount_(b) {
     cap: ref.cap, perGram: ref.perGram, priceAt: ref.at, feePct: SAVE.FEE_PCT, feeMin: SAVE.FEE_MIN,
     items: ref.items.map(i => ({ id: i.id, name: i.name, grams: i.grams, kind: i.kind, price: i.price })),
     txs: a.mine.slice().reverse().map(t => Object.assign(savePublic_(t),
-      ((t.type === STYPE.DEP && (t.status === SSTATUS.DEP_WAIT || t.status === SSTATUS.DEP_CHECK) && saveLateOk_(t)) || t.type === STYPE.RED) ? { t: t.token } : {})),
+      ((t.type === STYPE.DEP && (t.status === SSTATUS.DEP_WAIT || t.status === SSTATUS.DEP_EXP || t.status === SSTATUS.DEP_CHECK) && saveLateOk_(t)) || t.type === STYPE.RED) ? { t: t.token } : {})),
   };
 }
 
@@ -1165,7 +1198,7 @@ function saveFind_(id, token) {
 // ແນບສະລິບການຝາກ
 function saveSlip_(b) {
   const t = saveFind_(b.id, b.t);
-  if (t.type !== STYPE.DEP || (t.status !== SSTATUS.DEP_WAIT && t.status !== SSTATUS.DEP_CHECK))
+  if (t.type !== STYPE.DEP || (t.status !== SSTATUS.DEP_WAIT && t.status !== SSTATUS.DEP_EXP && t.status !== SSTATUS.DEP_CHECK))
     throw new Error('ລາຍການນີ້ແນບສະລິບບໍ່ໄດ້ແລ້ວ (ສະຖານະ: ' + t.status + ') ຖ້າໂອນເງິນແລ້ວ ກະລຸນາສົ່ງສະລິບທາງ WhatsApp 020 9717 0747');
   if (t.time instanceof Date && Date.now() - t.time.getTime() > SAVE.SLIP_HOURS * 3600000)
     throw new Error('ລາຍການນີ້ເກີນ 24 ຊົ່ວໂມງແລ້ວ ຖ້າໂອນເງິນແລ້ວ ກະລຸນາສົ່ງສະລິບທາງ WhatsApp 020 9717 0747');
@@ -1531,7 +1564,7 @@ function staffCash_(b) {
     if (/^SAV-/.test(id)) {
       const t = saveRows_().find(x => String(x.id).toUpperCase() === id);
       if (!t) throw new Error('ບໍ່ພົບລາຍການ ' + id);
-      if (t.type !== STYPE.DEP || (t.status !== SSTATUS.DEP_WAIT && t.status !== SSTATUS.DEP_CHECK)) throw new Error('ລາຍການນີ້ຮັບເງິນບໍ່ໄດ້ ສະຖານະ: ' + t.status);
+      if (t.type !== STYPE.DEP || (t.status !== SSTATUS.DEP_WAIT && t.status !== SSTATUS.DEP_EXP && t.status !== SSTATUS.DEP_CHECK)) throw new Error('ລາຍການນີ້ຮັບເງິນບໍ່ໄດ້ ສະຖານະ: ' + t.status);
       if (b.check) return { staff: staff, kind: 'save', save: { id: t.id, name: t.name, phone: t.phone, amount: t.amount, status: t.status } };
       const sh = saveSheet_();
       sh.getRange(t.row, SCOL['ສະຖານະ']).setValue(SSTATUS.DEP_OK);
