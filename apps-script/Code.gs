@@ -26,6 +26,7 @@ const CFG = {
   TZ: 'Asia/Vientiane',
   SELL_FROM: '10:00',          // ເລີ່ມຊື້ຄຳອອນລາຍ (ເວລາລາວ)
   SELL_TO: '15:30',            // ປິດຊື້ຄຳອອນລາຍ ນອກເວລານີ້ເຮັດລາຍການໃໝ່ບໍ່ໄດ້
+  SAVE_FROM: '08:00',          // ອອມເປັນເງິນ (ຝາກເງິນ) ເລີ່ມໄດ້ 8:00 ຮອດ SELL_TO (25/12/2026) · ແລກຄຳ/ຖອນ ຍັງຕາມ SELL_FROM
   // ---- ກັນການຍິງລະບົບ (rate limit) ----
   MAX_IMAGE_BYTES: 1500000,    // ຮູບລູກຄ້າ ແລະ ສະລິບ ບໍ່ເກີນ 1.5 MB (ແອັບ ແລະ ເວັບຫຍໍ້ຮູບໃຫ້ແລ້ວ)
   BILLS_PER_PHONE_HOUR: 5,     // ເບີດຽວສ້າງບິນໄດ້ບໍ່ເກີນ 5 ບິນ ຕໍ່ຊົ່ວໂມງ
@@ -204,7 +205,14 @@ function rules_() {
 
 // ---------- ເວລາເປີດຊື້ຄຳອອນລາຍ ----------
 function sellHours_() {
-  return { sellFrom: CFG.SELL_FROM, sellTo: CFG.SELL_TO, nowMs: Date.now() };
+  return { sellFrom: CFG.SELL_FROM, sellTo: CFG.SELL_TO, saveFrom: CFG.SAVE_FROM, nowMs: Date.now() };
+}
+// ຝາກເງິນອອມ: 8:00–15:30
+function saveGate_() {
+  const t = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm');
+  if (t < CFG.SAVE_FROM || t >= CFG.SELL_TO) {
+    throw new Error('ຝາກເງິນອອມໄດ້ທຸກມື້ ເວລາ ' + CFG.SAVE_FROM + '–' + CFG.SELL_TO + ' ນ. ເທົ່ານັ້ນ ກະລຸນາກັບມາໃໝ່ໃນເວລາດັ່ງກ່າວ');
+  }
 }
 function sellGate_() {
   const t = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm');
@@ -1172,7 +1180,7 @@ function saveAccount_(b) {
 
 // ສ້າງລາຍການຝາກ
 function saveDeposit_(b) {
-  sellGate_();
+  saveGate_();
   const name = text_(b.name, 80), phone = clean_(b.phone, 30);
   const amount = Math.round(Number(b.amount));
   if (!(amount >= SAVE.MIN && amount <= SAVE.MAX && amount % SAVE.STEP === 0)) throw new Error('ຍອດຝາກຕ້ອງຢູ່ລະຫວ່າງ 100,000 – 5,000,000 ກີບ (ຫົວໜ່ວຍພັນກີບ)');
