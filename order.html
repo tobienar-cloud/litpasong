@@ -171,7 +171,7 @@ input[type=text],input[type=tel],input[type=password],input[type=date],input[typ
       <img id="photo-prev" alt="ຮູບລູກຄ້າ" hidden style="max-height:160px;width:auto;border-radius:10px;border:1px solid var(--line);justify-self:start">
       <p class="note" style="margin:0">ຮ້ານເກັບຂໍ້ມູນນີ້ໄວ້ເປັນຫຼັກຖານການຊື້ ແລະ ຕິດຕໍ່ກໍລະນີຈຳເປັນເທົ່ານັ້ນ ບໍ່ເປີດເຜີຍໃຫ້ຜູ້ອື່ນ</p>
     </fieldset>
-    <label for="f-phone">ເບີໂທ / WhatsApp<input type="tel" id="f-phone" autocomplete="tel" inputmode="tel" placeholder="020 xxxx xxxx" maxlength="20" required></label>
+    <label for="f-phone">ເບີໂທ / WhatsApp (8 ຕົວເລກ)<input type="tel" id="f-phone" autocomplete="tel" inputmode="numeric" placeholder="xxxxxxxx" required></label>
     <label for="f-pin">ຕັ້ງລະຫັດ PIN 6 ຕົວເລກ (ໃຊ້ກັບເບີໂທ ເພື່ອເບິ່ງປະຫວັດການສັ່ງຊື້)<input type="password" id="f-pin" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>
     <p class="note" style="margin-top:-8px">ຈື່ PIN ໄວ້ ແລະ ໃຊ້ PIN ດຽວກັນທຸກຄັ້ງທີ່ສັ່ງ ຢ່າບອກ PIN ໃຫ້ຄົນອື່ນ</p>
     <ul class="rules" id="rules"></ul>
@@ -271,6 +271,7 @@ input[type=text],input[type=tel],input[type=password],input[type=date],input[typ
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="js/phone.js?v=1"></script>
 <script>
 // ---- ຕັ້ງຄ່າ: ໃສ່ URL ຂອງ Apps Script web app ----
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwZGKzQiZDxkUevDo-4PY_Xt5TtnErjBkAryQ8Sb8N1cwv67FImKLI7E33VxF4jfO361g/exec';
@@ -391,18 +392,19 @@ $('tab-jewelry').onclick = () => setKind('jewelry');
 $('tab-bar').onclick = () => setKind('bar');
 $('minus').onclick = () => { qty--; calc(); };
 $('plus').onclick = () => { qty++; calc(); };
+phoneInput('f-phone');
 $('v-choose').addEventListener('submit', async e => {
   e.preventDefault(); err('err1');
   if (!isOpen()) return offView();
   const first = $('f-first').value.trim(), last = $('f-last').value.trim(), name = first + ' ' + last;
-  const phone = $('f-phone').value.trim(), pin = $('f-pin').value.trim(), dob = $('f-dob').value;
+  const p8 = phone8($('f-phone').value), phone = '020' + p8, pin = $('f-pin').value.trim(), dob = $('f-dob').value;
   const village = $('f-village').value.trim(), district = $('f-district').value.trim(), province = $('f-province').value;
   if (!sel) return err('err1', 'ກະລຸນາເລືອກລາຍການ');
   if (!first) return err('err1', 'ກະລຸນາໃສ່ຊື່');
   if (!last) return err('err1', 'ກະລຸນາໃສ່ນາມສະກຸນ');
   if (!dob || dob > $('f-dob').max || dob < '1900-01-01') return err('err1', 'ກະລຸນາໃສ່ວັນເດືອນປີເກີດ');
   if (!village || !district || !province) return err('err1', 'ກະລຸນາໃສ່ທີ່ຢູ່ ບ້ານ ເມືອງ ແຂວງ ໃຫ້ຄົບ');
-  if (!/^[0-9+ ()-]{8,20}$/.test(phone)) return err('err1', 'ເບີໂທບໍ່ຖືກຕ້ອງ');
+  if (!phoneOk(p8)) return err('err1', PHONE_ERR);
   if (!/^[0-9]{6}$/.test(pin)) return err('err1', 'ລະຫັດ PIN ຕ້ອງເປັນຕົວເລກ 6 ໂຕ');
   syncSlots();
   if ($('f-date').value && ($('f-date').value < $('f-date').min || $('f-date').value > $('f-date').max)) return err('err1', 'ມື້ມາຮັບຄຳຕ້ອງເປັນມື້ນີ້ ຫາ 30 ມື້');
@@ -593,7 +595,7 @@ function offView() {
     renderItems(); calc(); show('v-choose', 1);
     const me = ME.get();
     if (me) { $('f-first').value = me.first || (me.name || '').split(' ')[0] || ''; $('f-last').value = me.last || (me.name || '').split(' ').slice(1).join(' ');
-      ['dob', 'village', 'district', 'province'].forEach(k => { if (me[k]) $('f-' + k).value = me[k]; }); $('f-phone').value = me.phone || ''; $('f-pin').value = me.pin || ''; $('me-link').textContent = '👤 ' + (me.name || 'ໂປຣໄຟລ໌ຂອງຂ້ອຍ') + ' →'; }
+      ['dob', 'village', 'district', 'province'].forEach(k => { if (me[k]) $('f-' + k).value = me[k]; }); $('f-phone').value = me.phone || ''; $('f-phone').dispatchEvent(new Event('input')); $('f-pin').value = me.pin || ''; $('me-link').textContent = '👤 ' + (me.name || 'ໂປຣໄຟລ໌ຂອງຂ້ອຍ') + ' →'; }
   } catch (ex) { show('v-closed', 1); }
 })();
 </script>

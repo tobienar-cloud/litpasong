@@ -63,7 +63,7 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-o
 </ul><p class="note">ຂໍ້ມູນບິນ (ເລກບິນ ຊື່ ຍອດເງິນ ວັນທີ) ທີ່ຕ້ອງເກັບໄວ້ຕາມກົດໝາຍບັນຊີ ແລະ ພາສີ ຈະເກັບໄວ້ຕາມໄລຍະທີ່ກົດໝາຍກຳນົດ · ບິນທີ່ຍັງບໍ່ໄດ້ຮັບຄຳ ກະລຸນາມາຮັບຄຳກ່ອນ ຫຼື ທັກແອັດມິນ · ຮ້ານລຶບໃຫ້ພາຍໃນ 30 ມື້</p></section>
 <section class="card"><h2>ສົ່ງຄຳຂໍລຶບ</h2>
 <form id="f" novalidate style="display:grid;gap:12px">
-<label>ເບີໂທທີ່ໃຊ້ສັ່ງຊື້<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="020 xxxx xxxx" required></label>
+<label>ເບີໂທທີ່ໃຊ້ສັ່ງຊື້ (8 ຕົວເລກ)<input id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="xxxxxxxx" required></label>
 <label>ລະຫັດ PIN 6 ຕົວເລກ<input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required></label>
 <button class="btn" id="go" type="submit">ສົ່ງຄຳຂໍລຶບບັນຊີ</button>
 <div class="msg" id="msg" role="status" hidden></div>
@@ -71,14 +71,16 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-o
 <p class="note">ລືມ PIN? ທັກ WhatsApp <a href="https://wa.me/8562097170747?text=%E0%BA%82%E0%BB%8D%E0%BA%A5%E0%BA%B6%E0%BA%9A%E0%BA%9A%E0%BA%B1%E0%BA%99%E0%BA%8A%E0%BA%B5">020 9717 0747</a> ຫຼື ອີເມວ <a href="mailto:tobeelps@litpasong.com">tobeelps@litpasong.com</a> · ອ່ານ <a href="privacy.html">ນະໂຍບາຍຄວາມເປັນສ່ວນຕົວ</a></p></section>
 
 </main>
+<script src="js/phone.js?v=1"></script>
 <script>
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwZGKzQiZDxkUevDo-4PY_Xt5TtnErjBkAryQ8Sb8N1cwv67FImKLI7E33VxF4jfO361g/exec';
 const $ = id => document.getElementById(id);
 function say(t, ok) { const m = $('msg'); m.hidden = false; m.className = 'msg ' + (ok ? 'good' : 'bad'); m.textContent = t; }
+phoneInput('phone');
 $('f').addEventListener('submit', async e => {
   e.preventDefault();
-  const phone = $('phone').value.trim(), pin = $('pin').value.trim();
-  if (!/^[0-9+ ()-]{8,20}$/.test(phone)) return say('ເບີໂທບໍ່ຖືກຕ້ອງ');
+  const p8 = phone8($('phone').value), phone = '020' + p8, pin = $('pin').value.trim();
+  if (!phoneOk(p8)) return say(PHONE_ERR);
   if (!/^[0-9]{6}$/.test(pin)) return say('PIN ຕ້ອງເປັນຕົວເລກ 6 ໂຕ');
   if (!confirm('ຢືນຢັນສົ່ງຄຳຂໍລຶບບັນຊີ ແລະ ຂໍ້ມູນສ່ວນຕົວ?')) return;
   $('go').disabled = true; $('go').textContent = 'ກຳລັງສົ່ງ…';
