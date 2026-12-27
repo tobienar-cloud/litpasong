@@ -494,7 +494,7 @@ function slip_(b) {
     const nc = sh.getRange(o.row, COL['ໝາຍເຫດແອັດມິນ']);
     nc.setValue(('⚠️ ແນບສະລິບຫຼັງໝົດເວລາລັອກລາຄາ (' + Utilities.formatDate(now, CFG.TZ, 'dd/MM HH:mm') + ') ກວດເວລາໂອນໃນສະລິບ ' + (nc.getValue() || '')).trim());
   }
-  notify_(o, file.getUrl(), late);
+  notify_(o, file.getUrl(), late, Utilities.newBlob(bytes, m[1], o.bill + '.' + ext));
   return publicOrder_(find_(o.bill, b.t));
 }
 
@@ -897,15 +897,49 @@ function folder_() {
   return it.hasNext() ? it.next() : DriveApp.createFolder(CFG.SLIP_FOLDER);
 }
 
-function notify_(o, slipUrl, late) {
+function notify_(o, slipUrl, late, img) {
   const body = (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາລັອກລາຄາ ກວດເວລາໂອນໃນສະລິບ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ\n\nເລກບິນ: ' + o.bill + '\nລູກຄ້າ: ' + o.name + ' ' + String(o.phone).replace(/^'/, '') +
     '\nລາຍການ: ' + o.item + ' x ' + o.qty + (o.appt ? '\nນັດມາຮັບ: ' + o.appt : '') + '\nຍອດໂອນ: ' + Number(o.total).toLocaleString('en-US') + ' ກີບ\nສະລິບ: ' + slipUrl +
     '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + CFG.ORDER_SHEET + '" ເປັນ "' + STATUS.READY + '"';
   // 1) WhatsApp ແອັດມິນ: ສົ່ງຜ່ານບໍລິການພາຍນອກ (CallMeBot) ຈຶ່ງສົ່ງແຕ່ເລກບິນ ບໍ່ສົ່ງຊື່ ເບີ ຍອດເງິນ
   whatsapp_((late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ: ' + o.bill + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + CFG.ORDER_SHEET + '"');
-  // 2) ອີເມວ
+  // 2) ອີເມວ ມີຮູບສະລິບໃຫຍ່ໃນນັ້ນເລີຍ
+  slipMail_({ id: o.bill, name: o.name, phone: o.phone, amount: o.total, item: o.item + ' x ' + o.qty, late: late, url: slipUrl, img: img, body: body,
+    todo: 'ຊີດ "' + CFG.ORDER_SHEET + '" → "' + STATUS.READY + '"' });
+}
+
+// ອີເມວກວດສະລິບ (27/12/2026): ຍອດ ຊື່ ເລກລາຍການ ຢູ່ຫົວເລື່ອງ · ຮູບສະລິບຂະໜາດເຕັມຢູ່ໃນອີເມວ ບໍ່ຕ້ອງກົດລິ້ງ
+function slipMail_(x) {
   const to = CFG.NOTIFY_EMAIL || Session.getEffectiveUser().getEmail();
-  if (to) { try { MailApp.sendEmail(to, 'ບິນໃໝ່ ' + o.bill + ' ລໍຖ້າກວດເງິນ', body); } catch (err) {} }
+  if (!to) return;
+  const h = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const amt = Number(x.amount).toLocaleString('en-US') + ' ກີບ';
+  const subject = (x.late ? '⚠️ ຊ້າ · ' : '') + amt + ' · ' + x.name + ' · ' + x.id;
+  const html = '<div style="font-family:sans-serif;max-width:640px;color:#2b1315">' +
+    (x.late ? '<p style="background:#f4c7c3;color:#9a1b1b;padding:10px;border-radius:8px;font-size:16px"><b>⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ກວດເວລາໂອນໃນສະລິບ</b></p>' : '') +
+    '<div style="font-size:32px;font-weight:bold;color:#b50f22">' + h(amt) + '</div>' +
+    '<div style="font-size:18px;line-height:1.6"><b>' + h(x.name) + '</b> · ' + h(String(x.phone).replace(/^'/, '')) + '<br>' + h(x.id) + ' · ' + h(x.item) +
+    '<br>ແນບສະລິບ ' + Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm:ss') + '</div>' +
+    '<p style="background:#fff2a8;padding:10px;border-radius:8px;font-size:15px">ທຽບ <b>4 ໂຕທ້າຍເລກອ້າງອີງ + ຍອດເງິນ</b> ກັບເງິນເຂົ້າໃນ BCEL One<br>LDB ໃຊ້ ເລກອ້າງອີງ 1 (FQR…)<br>ກົງແລ້ວ ປ່ຽນ ' + h(x.todo) + '</p>' +
+    (x.img ? '<img src="cid:slip" alt="ສະລິບ" style="width:100%;max-width:640px;height:auto;display:block">' : '') +
+    '<p><a href="' + h(x.url) + '">ເປີດຮູບສະລິບໃນ Drive</a></p></div>';
+  try {
+    const opt = { htmlBody: html };
+    if (x.img) opt.inlineImages = { slip: x.img };
+    MailApp.sendEmail(to, subject, x.body, opt);
+  } catch (err) {
+    try { MailApp.sendEmail(to, subject, x.body); } catch (e2) {} // ສົ່ງຮູບບໍ່ໄດ້ ຢ່າງໜ້ອຍໄດ້ຂໍ້ຄວາມ ແລະ ລິ້ງ
+  }
+}
+
+// ທົດສອບ: ເລືອກ testSlipEmail ແລ້ວກົດ Run → ສົ່ງສະລິບລ່າສຸດໃນຊີດ "ອອມຄຳ" ເຂົ້າອີເມວ (ບໍ່ປ່ຽນຂໍ້ມູນໃດໆ)
+function testSlipEmail() {
+  const sh = saveSheet_(), t = saveRows_().filter(r => r.slipAt).pop();
+  if (!t) { Logger.log('ຍັງບໍ່ມີສະລິບໃນຊີດ'); return; }
+  const url = String(sh.getRange(t.row, SCOL['ສະລິບ']).getValue());
+  const id = (/[-\w]{25,}/.exec(url) || [''])[0];
+  slipMail_({ id: 'ທົດສອບ ' + t.id, name: t.name, phone: t.phone, amount: t.amount, item: 'ອອມເປັນເງິນ', url: url, img: DriveApp.getFileById(id).getBlob(), body: 'ທົດສອບ ' + url, todo: 'ບໍ່ຕ້ອງປ່ຽນ (ທົດສອບ)' });
+  Logger.log('ສົ່ງແລ້ວ ເປີດ Gmail ເບິ່ງ');
 }
 
 // ແຈ້ງເຕືອນແອັດມິນສັ້ນໆ: ສົ່ງ Telegram (ຖ້າຕັ້ງແລ້ວ) ແລະ WhatsApp CallMeBot (ຖ້າມີກະແຈ)
@@ -1235,9 +1269,12 @@ function saveSlip_(b) {
   const late = saveExpired_(t);
   sh.getRange(t.row, SCOL['ສະຖານະ']).setValue(SSTATUS.DEP_CHECK);
   if (late) { const nc = sh.getRange(t.row, SCOL['ໝາຍເຫດແອັດມິນ']); nc.setValue(('⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ' + SAVE.PAY_MINUTES + ' ນາທີ ກວດເວລາໂອນໃນສະລິບ ' + (nc.getValue() || '')).trim()); }
-  saveNotify_((late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ກວດເວລາໂອນ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
+  const body = (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ກວດເວລາໂອນ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
     '\nຍອດຝາກ: ' + t.amount.toLocaleString('en-US') + ' ກີບ\nສະລິບ: ' + file.getUrl() +
-    '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + SAVE.SHEET + '" ເປັນ "' + SSTATUS.DEP_OK + '"');
+    '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + SAVE.SHEET + '" ເປັນ "' + SSTATUS.DEP_OK + '"';
+  whatsapp_(body.split('\n')[0] + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + SAVE.SHEET + '"');
+  slipMail_({ id: t.id, name: t.name, phone: t.phone, amount: t.amount, item: 'ອອມເປັນເງິນ', late: late, url: file.getUrl(), body: body,
+    img: Utilities.newBlob(bytes, m[1], t.id + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2])), todo: 'ຊີດ "' + SAVE.SHEET + '" → "' + SSTATUS.DEP_OK + '"' });
   return savePublic_(saveFind_(b.id, b.t));
 }
 
