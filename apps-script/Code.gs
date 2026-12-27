@@ -1321,9 +1321,19 @@ function saveWithdraw_(b) {
     const fee = saveFee_(amount);
     if (!(amount > fee)) throw new Error('ຍອດຖອນຕ້ອງຫຼາຍກວ່າຄ່າທຳນຽມ ' + fee.toLocaleString('en-US') + ' ກີບ');
     if (amount > bal.balance) throw new Error('ຍອດທີ່ຢືນຢັນແລ້ວມີ ' + bal.balance.toLocaleString('en-US') + ' ກີບ');
-    const how = b.method === 'transfer' ? 'ໂອນເຂົ້າບັນຊີ: ' + text_(b.account, 120) : 'ຮັບເງິນສົດທີ່ຮ້ານ';
-    if (b.method === 'transfer' && clean_(b.account, 120).length < 6) throw new Error('ກະລຸນາໃສ່ທະນາຄານ ເລກບັນຊີ ແລະ ຊື່ບັນຊີ');
+    // ຖອນແບບໂອນ: ລູກຄ້າແນບຮູບ QR ບັນຊີທະນາຄານຂອງຕົນ (Toby 27/12/2026) · ຮຸ່ນເກົ່າທີ່ພິມເລກບັນຊີ ຍັງໃຊ້ໄດ້
     const id = saveNewId_(a.all), token = Utilities.getUuid().replace(/-/g, '');
+    let qrUrl = '';
+    if (b.method === 'transfer') {
+      const m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(b.qr || ''));
+      if (m) {
+        const bytes = Utilities.base64Decode(m[3]);
+        if (bytes.length > CFG.MAX_IMAGE_BYTES) throw new Error('ຮູບ QR ໃຫຍ່ເກີນໄປ');
+        qrUrl = folder_().createFile(Utilities.newBlob(bytes, m[1], id + '-QR.' + (m[2] === 'jpeg' ? 'jpg' : m[2]))).getUrl();
+      } else if (clean_(b.account, 120).length < 6) throw new Error('ກະລຸນາແນບຮູບ QR ບັນຊີທະນາຄານຂອງທ່ານ');
+    }
+    const note = text_(b.account, 120);
+    const how = b.method === 'transfer' ? 'ໂອນເຂົ້າບັນຊີ' + (qrUrl ? ' (QR): ' + qrUrl : ': ' + note) + (qrUrl && note ? ' · ' + note : '') : 'ຮັບເງິນສົດທີ່ຮ້ານ';
     const last = a.mine[a.mine.length - 1];
     const row = new Array(SHEAD.length).fill('');
     row[SCOL['ເລກລາຍການ'] - 1] = id; row[SCOL['ເວລາ'] - 1] = new Date();
@@ -1331,7 +1341,9 @@ function saveWithdraw_(b) {
     row[SCOL['ປະເພດ'] - 1] = STYPE.WD; row[SCOL['ຈຳນວນເງິນ (ກີບ)'] - 1] = amount; row[SCOL['ຄ່າທຳນຽມ (ກີບ)'] - 1] = fee;
     row[SCOL['ສະຖານະ'] - 1] = SSTATUS.WD_WAIT; row[SCOL['ຮັບເງິນຄືນທາງ'] - 1] = how;
     row[SCOL['token'] - 1] = token; row[SCOL['pin'] - 1] = a.hash;
-    saveSheet_().appendRow(row);
+    const wsh = saveSheet_();
+    wsh.appendRow(row);
+    if (qrUrl && b.qrThumb) slipCell_(wsh.getRange(wsh.getLastRow(), SCOL['ຮູບສະລິບ']), b.qrThumb, id + ' QR');
     saveNotify_('ອອມເປັນເງິນ: ລູກຄ້າຂໍຖອນເງິນ\n\nເລກລາຍການ: ' + id + '\nລູກຄ້າ: ' + last.name + ' ' + last.phone +
       '\nຫັກຈາກຍອດເງິນ: ' + amount.toLocaleString('en-US') + ' ກີບ\nຄ່າທຳນຽມ: ' + fee.toLocaleString('en-US') +
       ' ກີບ\nຕ້ອງຈ່າຍໃຫ້ລູກຄ້າ: ' + (amount - fee).toLocaleString('en-US') + ' ກີບ\nທາງ: ' + how +
