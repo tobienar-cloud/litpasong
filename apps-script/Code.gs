@@ -1603,7 +1603,9 @@ function staffPointsRedeem_(b) {
     if (!pt.ready) throw new Error('ສະສົມຍັງບໍ່ຄົບ ' + POINTS.GOAL + ' ກຣາມ');
     const acc = accountOf_(p8);
     pointsSheet_().appendRow([new Date(), "'" + (acc.phone || p8), acc.name, 'ແລກຂອງລາງວັນ', -POINTS.GOAL, prize_(), staff]);
-    whatsapp_('🎁 ແລກຂອງລາງວັນ: ' + acc.name + ' ' + (acc.phone || p8) + '\nໂດຍ ' + staff);
+    const amsg = '🎁 ແລກຂອງລາງວັນ: ' + acc.name + ' ' + (acc.phone || p8) + '\nໂດຍ ' + staff;
+    whatsapp_(amsg);
+    mailAdmin_('🎁 ແລກຂອງລາງວັນ · ' + acc.name, amsg);
   } finally { lock.releaseLock(); }
   return { staff: staff, member: staffMemberView_(p8) };
 }
@@ -1678,7 +1680,9 @@ function staffCash_(b) {
       const nc = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
       nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + 'ຈ່າຍເງິນສົດທີ່ຮ້ານ ຮັບໂດຍ ' + staff + ' ' + when);
       SpreadsheetApp.flush();
-      whatsapp_('💵 ຮັບເງິນສົດ: ' + id + ' ' + Number(f.r[COL['ຍອດໂອນ (ກີບ)'] - 1]).toLocaleString('en-US') + ' ກີບ\nໂດຍ ' + staff);
+      const amsg = '💵 ຮັບເງິນສົດ: ' + id + ' ' + Number(f.r[COL['ຍອດໂອນ (ກີບ)'] - 1]).toLocaleString('en-US') + ' ກີບ\nໂດຍ ' + staff;
+      whatsapp_(amsg);
+      mailAdmin_('💵 ຮັບເງິນສົດ ' + Number(f.r[COL['ຍອດໂອນ (ກີບ)'] - 1]).toLocaleString('en-US') + ' ກີບ · ' + f.r[COL['ຊື່ລູກຄ້າ'] - 1] + ' · ' + id, amsg);
       return { staff: staff, kind: 'bill', order: staffView_(staffFind_(id)) };
     }
     if (/^SAV-/.test(id)) {
@@ -1692,7 +1696,9 @@ function staffCash_(b) {
       const nc = sh.getRange(t.row, SCOL['ໝາຍເຫດແອັດມິນ']);
       nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + 'ຈ່າຍເງິນສົດທີ່ຮ້ານ ຮັບໂດຍ ' + staff + ' ' + when);
       SpreadsheetApp.flush();
-      whatsapp_('💵 ຮັບເງິນສົດ (ອອມເປັນເງິນ): ' + id + ' ' + t.amount.toLocaleString('en-US') + ' ກີບ · ' + t.name + '\nໂດຍ ' + staff);
+      const amsg = '💵 ຮັບເງິນສົດ (ອອມເປັນເງິນ): ' + id + ' ' + t.amount.toLocaleString('en-US') + ' ກີບ · ' + t.name + '\nໂດຍ ' + staff;
+      whatsapp_(amsg);
+      mailAdmin_('💵 ຮັບເງິນສົດ ' + t.amount.toLocaleString('en-US') + ' ກີບ · ' + t.name + ' · ' + id, amsg);
       return { staff: staff, kind: 'save', save: { id: t.id, name: t.name, phone: t.phone, amount: t.amount, status: SSTATUS.DEP_OK } };
     }
     throw new Error('ເລກລາຍການບໍ່ຖືກຕ້ອງ (LPS-… ຫຼື SAV-…)');
