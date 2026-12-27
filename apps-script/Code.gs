@@ -25,8 +25,9 @@ const CFG = {
   MAX_GRAMS: 75,               // ສູງສຸດ 5 ບາດ (75 ກຣາມ) ຕໍ່ບິນ
   TZ: 'Asia/Vientiane',
   SELL_FROM: '10:00',          // ເລີ່ມຊື້ຄຳອອນລາຍ (ເວລາລາວ)
-  SELL_TO: '15:30',            // ປິດຊື້ຄຳອອນລາຍ ນອກເວລານີ້ເຮັດລາຍການໃໝ່ບໍ່ໄດ້
-  SAVE_FROM: '08:00',          // ອອມເປັນເງິນ (ຝາກເງິນ) ເລີ່ມໄດ້ 8:00 ຮອດ SELL_TO (25/12/2026) · ແລກຄຳ/ຖອນ ຍັງຕາມ SELL_FROM
+  SELL_TO: '20:00',            // ປິດອອມເປັນນ້ຳໜັກ ແລະ ແລກເງິນອອມເປັນຄຳ (ຈາກ 15:30 → 20:00, 27/12/2026)
+  SAVE_FROM: '08:00',          // ອອມເປັນເງິນ: ຝາກເງິນ ແລະ ຖອນເງິນ 08:00–20:00 (27/12/2026)
+  SAVE_TO: '20:00',
   // ---- ກັນການຍິງລະບົບ (rate limit) ----
   MAX_IMAGE_BYTES: 1500000,    // ຮູບລູກຄ້າ ແລະ ສະລິບ ບໍ່ເກີນ 1.5 MB (ແອັບ ແລະ ເວັບຫຍໍ້ຮູບໃຫ້ແລ້ວ)
   BILLS_PER_PHONE_HOUR: 5,     // ເບີດຽວສ້າງບິນໄດ້ບໍ່ເກີນ 5 ບິນ ຕໍ່ຊົ່ວໂມງ
@@ -205,13 +206,13 @@ function rules_() {
 
 // ---------- ເວລາເປີດຊື້ຄຳອອນລາຍ ----------
 function sellHours_() {
-  return { sellFrom: CFG.SELL_FROM, sellTo: CFG.SELL_TO, saveFrom: CFG.SAVE_FROM, nowMs: Date.now() };
+  return { sellFrom: CFG.SELL_FROM, sellTo: CFG.SELL_TO, saveFrom: CFG.SAVE_FROM, saveTo: CFG.SAVE_TO, nowMs: Date.now() };
 }
-// ຝາກເງິນອອມ: 8:00–15:30
-function saveGate_() {
+// ອອມເປັນເງິນ (ຝາກເງິນ ແລະ ຖອນເງິນ): 8:00–20:00
+function saveGate_(what) {
   const t = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm');
-  if (t < CFG.SAVE_FROM || t >= CFG.SELL_TO) {
-    throw new Error('ຝາກເງິນອອມໄດ້ທຸກມື້ ເວລາ ' + CFG.SAVE_FROM + '–' + CFG.SELL_TO + ' ນ. ເທົ່ານັ້ນ ກະລຸນາກັບມາໃໝ່ໃນເວລາດັ່ງກ່າວ');
+  if (t < CFG.SAVE_FROM || t >= CFG.SAVE_TO) {
+    throw new Error((what || 'ຝາກເງິນອອມ') + 'ໄດ້ທຸກມື້ ເວລາ ' + CFG.SAVE_FROM + '–' + CFG.SAVE_TO + ' ນ. ເທົ່ານັ້ນ ກະລຸນາກັບມາໃໝ່ໃນເວລາດັ່ງກ່າວ');
   }
 }
 function sellGate_() {
@@ -1310,7 +1311,7 @@ function saveRedeem_(b) {
 
 // ຖອນເງິນ (ຫັກຄ່າທຳນຽມ)
 function saveWithdraw_(b) {
-  sellGate_();
+  saveGate_('ຖອນເງິນອອມ');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
