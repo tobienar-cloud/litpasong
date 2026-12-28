@@ -483,10 +483,13 @@ function slip_(b) {
   if (!m) throw new Error('ກະລຸນາແນບຮູບສະລິບ');
   const bytes = Utilities.base64Decode(m[3]);
   if (bytes.length > CFG.MAX_IMAGE_BYTES) throw new Error('ຮູບໃຫຍ່ເກີນໄປ');
+  const sh0 = slipHash_(bytes);
+  slipDupCheck_(sh0, o.bill);
   limit_('slipb_' + o.bill, CFG.SLIPS_PER_BILL, 86400, 'ບິນນີ້ແນບສະລິບຫຼາຍເທື່ອແລ້ວ ກະລຸນາສົ່ງສະລິບທາງ WhatsApp 020 9717 0747');
   limit_('upl', CFG.UPLOADS_PER_HOUR, 3600, 'ລະບົບຮັບສະລິບຫຼາຍເກີນໄປ ກະລຸນາສົ່ງສະລິບທາງ WhatsApp 020 9717 0747');
   const ext = m[2] === 'jpeg' ? 'jpg' : m[2];
   const file = folder_().createFile(Utilities.newBlob(bytes, m[1], o.bill + '.' + ext));
+  slipDupSave_(sh0, o.bill);
   sh.getRange(o.row, COL['ສະລິບ']).setValue(file.getUrl());
   slipCell_(sh.getRange(o.row, COL['ຮູບສະລິບ']), b.thumb, o.bill);
   stamp_(sh.getRange(o.row, COL['ເວລາແນບສະລິບ']));
@@ -1226,6 +1229,14 @@ function saveDeposit_(b) {
     const a = saveAuth_(phone, b.pin, true);
     const nm = name || (a.mine.length ? a.mine[a.mine.length - 1].name : '');
     if (!nm) throw new Error('ກະລຸນາໃສ່ຊື່');
+    // ມີລາຍການຝາກທີ່ຍັງບໍ່ທັນໂອນ (ຍັງບໍ່ໝົດ 15 ນາທີ): ຍອດເທົ່າກັນ → ໃຊ້ລາຍການເກົ່າ · ຍອດຕ່າງ → ຍົກເລີກອັນເກົ່າ ແລ້ວສ້າງໃໝ່ (Toby 28/12/2026)
+    const open = a.mine.filter(x => x.type === STYPE.DEP && x.status === SSTATUS.DEP_WAIT && !saveExpired_(x));
+    const same = open.find(x => x.amount === amount);
+    if (same) return { id: same.id, t: same.token, amount: same.amount, name: same.name, perGram: saveRef_().perGram, priceAt: saveRef_().at, reused: true };
+    if (open.length) {
+      const ss = saveSheet_();
+      open.forEach(x => { ss.getRange(x.row, SCOL['ສະຖານະ']).setValue(SSTATUS.CANCEL); ss.getRange(x.row, SCOL['ໝາຍເຫດແອັດມິນ']).setValue('ລູກຄ້າສ້າງລາຍການຝາກໃໝ່ແທນ (ຍັງບໍ່ໄດ້ໂອນ)'); x.status = SSTATUS.CANCEL; });
+    }
     const ref = saveRef_(), bal = saveBalance_(a.mine);
     if (bal.balance + bal.pending + amount > ref.cap) {
       const room = Math.max(0, Math.floor((ref.cap - bal.balance - bal.pending) / SAVE.STEP) * SAVE.STEP);
@@ -1245,6 +1256,19 @@ function saveDeposit_(b) {
   }
 }
 
+// ກັນສະລິບຊ້ຳ (Toby 28/12/2026): ຮູບສະລິບດຽວກັນ ແນບໄດ້ກັບລາຍການດຽວເທົ່ານັ້ນ (ທັງບິນອອມນ້ຳໜັກ ແລະ ອອມເປັນເງິນ)
+// ເກັບລາຍນິ້ວມືຮູບ (MD5) ໄວ້ໃນ Script Properties ຊື່ SLIPH_<hash> = ເລກລາຍການ
+function slipHash_(bytes) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bytes).map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+}
+function slipDupCheck_(hash, id) {
+  const used = PropertiesService.getScriptProperties().getProperty('SLIPH_' + hash);
+  if (used && used !== id) throw new Error('ສະລິບນີ້ເຄີຍແນບກັບລາຍການ ' + used + ' ແລ້ວ · 1 ສະລິບ ໃຊ້ໄດ້ກັບ 1 ລາຍການເທົ່ານັ້ນ · ຖ້າໂອນເງິນແຍກອີກຄັ້ງ ກະລຸນາແນບສະລິບຂອງການໂອນຄັ້ງນັ້ນ ຫຼື ທັກ WhatsApp 020 9717 0747');
+}
+function slipDupSave_(hash, id) {
+  try { PropertiesService.getScriptProperties().setProperty('SLIPH_' + hash, id); } catch (e) { console.warn('slipDupSave_', e); }
+}
+
 function saveFind_(id, token) {
   const t = saveRows_().find(x => x.id === String(id || '') && x.token === String(token || '') && token);
   if (!t) throw new Error('ບໍ່ພົບລາຍການ');
@@ -1262,7 +1286,10 @@ function saveSlip_(b) {
   if (!m) throw new Error('ກະລຸນາແນບຮູບສະລິບ');
   const bytes = Utilities.base64Decode(m[3]);
   if (bytes.length > CFG.MAX_IMAGE_BYTES) throw new Error('ຮູບໃຫຍ່ເກີນໄປ');
+  const sh0 = slipHash_(bytes);
+  slipDupCheck_(sh0, t.id);
   const file = folder_().createFile(Utilities.newBlob(bytes, m[1], t.id + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2])));
+  slipDupSave_(sh0, t.id);
   const sh = saveSheet_();
   sh.getRange(t.row, SCOL['ສະລິບ']).setValue(file.getUrl());
   slipCell_(sh.getRange(t.row, SCOL['ຮູບສະລິບ']), b.thumb, t.id);
