@@ -152,6 +152,7 @@ function doPost(e) {
     if (body.action === 'save_account') return json_(Object.assign({ ok: true }, saveAccount_(body)));
     if (body.action === 'save_redeem') return json_(Object.assign({ ok: true }, saveRedeem_(body)));
     if (body.action === 'save_withdraw') return json_(Object.assign({ ok: true }, saveWithdraw_(body)));
+    if (body.action === 'save_payslip') return json_(Object.assign({ ok: true }, savePaySlip_(body)));
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
     return json_({ ok: false, error: String(err.message || err) });
@@ -1080,7 +1081,7 @@ const SSTATUS = {
 };
 const SHEAD = ['ເລກລາຍການ', 'ເວລາ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'ປະເພດ', 'ຈຳນວນເງິນ (ກີບ)', 'ຄ່າທຳນຽມ (ກີບ)',
   'ລາຍການຄຳ', 'ນ້ຳໜັກ (g)', 'ສະລິບ', 'ເວລາແນບສະລິບ', 'ສະຖານະ', 'ຮັບເງິນຄືນທາງ', 'ໝາຍເຫດແອັດມິນ',
-  'token', 'pin', 'ເວລາຢືນຢັນ', 'ຮູບສະລິບ'];
+  'token', 'pin', 'ເວລາຢືນຢັນ', 'ຮູບສະລິບ', 'ສະລິບໂອນໃຫ້ລູກຄ້າ'];   // ສະລິບໂອນໃຫ້ລູກຄ້າ: ແອັດມິນວາງຮູບ (ຮູບໃນຊ່ອງ) ຫຼື ລິ້ງ Drive ຫຼັງຈ່າຍເງິນຖອນ (Toby 28/12/2026)
 const SCOL = Object.fromEntries(SHEAD.map((h, i) => [h, i + 1]));
 
 function priceSheet_() {
@@ -1101,8 +1102,11 @@ function saveSheet_() {
     sh.hideColumns(SCOL['pin']);
   }
   if (sh.getMaxColumns() < SHEAD.length) sh.insertColumnsAfter(sh.getMaxColumns(), SHEAD.length - sh.getMaxColumns());
-  if (String(sh.getRange(1, SHEAD.length).getValue()) !== SHEAD[SHEAD.length - 1])
-    sh.getRange(1, SHEAD.length).setValue(SHEAD[SHEAD.length - 1]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df');
+  const lastH = sh.getRange(1, SHEAD.length);
+  if (String(lastH.getValue()) !== SHEAD[SHEAD.length - 1] || lastH.getBackground() !== '#6e1423') {
+    lastH.setValue(SHEAD[SHEAD.length - 1]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df');
+    sh.setColumnWidth(SHEAD.length, 160);
+  }
   return sh;
 }
 // ວາງຮູບສະລິບ (ຮູບນ້ອຍຈາກແອັບ) ໃນຊ່ອງຂອງຊີດ ໃຫ້ກວດເບິ່ງໄດ້ເລີຍ ກົດຮູບເພື່ອຂະຫຍາຍ
@@ -1123,7 +1127,7 @@ function saveRows_() {
       row: i + 2, id: g('ເລກລາຍການ'), time: g('ເວລາ'), name: g('ຊື່ລູກຄ້າ'), phone: String(g('ເບີໂທ')).replace(/^'/, ''),
       type: g('ປະເພດ'), amount: Number(g('ຈຳນວນເງິນ (ກີບ)')) || 0, fee: Number(g('ຄ່າທຳນຽມ (ກີບ)')) || 0,
       item: g('ລາຍການຄຳ'), grams: g('ນ້ຳໜັກ (g)'), slipAt: g('ເວລາແນບສະລິບ'), status: g('ສະຖານະ'),
-      payout: g('ຮັບເງິນຄືນທາງ'), token: g('token'), pin: g('pin'), okAt: g('ເວລາຢືນຢັນ'),
+      payout: g('ຮັບເງິນຄືນທາງ'), token: g('token'), pin: g('pin'), okAt: g('ເວລາຢືນຢັນ'), paySlip: !!g('ສະລິບໂອນໃຫ້ລູກຄ້າ'),
     };
   });
 }
@@ -1200,7 +1204,29 @@ function savePublic_(t) {
            grams: t.grams || '', status: saveExpired_(t) ? 'ໝົດເວລາໂອນ' : t.status, slipAt: f(t.slipAt), okAt: f(t.okAt), payout: t.payout || '',
            name: t.name, timeMs: (t.time instanceof Date) ? t.time.getTime() : 0,
            phone: t.phone.length > 4 ? t.phone.slice(0, -4).replace(/[0-9]/g, '•') + t.phone.slice(-4) : t.phone,
-           jewelry: String(t.item || '').indexOf('ຮູບປະພັນ') >= 0, pickup: 'ບໍ່ຈຳກັດເວລາ' };
+           jewelry: String(t.item || '').indexOf('ຮູບປະພັນ') >= 0, pickup: 'ບໍ່ຈຳກັດເວລາ', paySlip: !!t.paySlip };
+}
+
+// ລູກຄ້າເບິ່ງສະລິບທີ່ຮ້ານໂອນໃຫ້ (ຖອນເງິນ): ອ່ານຈາກຊ່ອງ "ສະລິບໂອນໃຫ້ລູກຄ້າ" — ຮູບໃນຊ່ອງ ຫຼື ລິ້ງ Drive
+function savePaySlip_(b) {
+  const a = saveAuth_(b.phone, b.pin, false);
+  const t = a.mine.find(x => x.id === String(b.id || ''));
+  if (!t) throw new Error('ບໍ່ພົບລາຍການ');
+  const v = saveSheet_().getRange(t.row, SCOL['ສະລິບໂອນໃຫ້ລູກຄ້າ']).getValue();
+  if (!v) throw new Error('ຮ້ານຍັງບໍ່ໄດ້ແນບສະລິບ');
+  let blob = null;
+  try {
+    if (typeof v === 'object' && v.getContentUrl) {
+      const u = v.getContentUrl() || v.getUrl();
+      blob = UrlFetchApp.fetch(u, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob();
+    } else {
+      const id = (String(v).match(/[-\w]{25,}/) || [])[0];
+      if (id) blob = DriveApp.getFileById(id).getBlob();
+      else if (/^https?:\/\//.test(String(v))) blob = UrlFetchApp.fetch(String(v)).getBlob();
+    }
+  } catch (e) { console.warn('savePaySlip_', e); }
+  if (!blob) throw new Error('ເປີດຮູບສະລິບບໍ່ໄດ້ ກະລຸນາທັກແອັດມິນ WhatsApp 020 9717 0747');
+  return { image: 'data:' + (blob.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
 }
 
 // ໜ້າບັນຊີ: ຍອດ + ທຽບນ້ຳໜັກປະມານ + ປະຫວັດ
@@ -1374,7 +1400,7 @@ function saveWithdraw_(b) {
     saveNotify_('ອອມເປັນເງິນ: ລູກຄ້າຂໍຖອນເງິນ\n\nເລກລາຍການ: ' + id + '\nລູກຄ້າ: ' + last.name + ' ' + last.phone +
       '\nຫັກຈາກຍອດເງິນ: ' + amount.toLocaleString('en-US') + ' ກີບ\nຄ່າທຳນຽມ: ' + fee.toLocaleString('en-US') +
       ' ກີບ\nຕ້ອງຈ່າຍໃຫ້ລູກຄ້າ: ' + (amount - fee).toLocaleString('en-US') + ' ກີບ\nທາງ: ' + how +
-      '\n\nຈ່າຍແລ້ວ ປ່ຽນສະຖານະເປັນ "' + SSTATUS.WD_DONE + '"');
+      '\n\nຈ່າຍແລ້ວ ປ່ຽນສະຖານະເປັນ "' + SSTATUS.WD_DONE + '" ແລະ ວາງຮູບສະລິບໃນຊ່ອງ "ສະລິບໂອນໃຫ້ລູກຄ້າ" (ແຊກ → ຮູບພາບ → ຮູບພາບໃນເຊລ) ລູກຄ້າຈະເຫັນໃນແອັບ');
     return { tx: savePublic_(saveRows_().find(x => x.id === id)), balance: bal.balance - amount };
   } finally {
     lock.releaseLock();
