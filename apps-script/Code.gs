@@ -124,6 +124,8 @@ function doPost(e) {
     if (body.action === 'profile') return json_(Object.assign({ ok: true }, profile_(body)));
     if (body.action === 'register') return json_(Object.assign({ ok: true }, register_(body)));
     if (body.action === 'member_face') return json_(Object.assign({ ok: true }, memberFace_(body)));
+    if (body.action === 'member_avatar_get') return json_(Object.assign({ ok: true }, memberAvatarGet_(body)));
+    if (body.action === 'member_avatar') return json_(Object.assign({ ok: true }, memberAvatarSet_(body)));
     if (body.action === 'member_info') return json_(Object.assign({ ok: true }, memberSetInfo_(body)));
     if (body.action === 'member_get') return json_(Object.assign({ ok: true }, memberGetInfo_(body)));
     if (body.action === 'receipt_add') return json_(Object.assign({ ok: true }, receiptAdd_(body)));
@@ -1434,7 +1436,7 @@ function deleteRequest_(b) {
 
 // ---------- ສະມາຊິກ: ສະໝັກໃນແອັບໄດ້ ໂດຍບໍ່ຕ້ອງອອມຄຳກ່ອນ (21/12/2026) ----------
 const MEMBER = { SHEET: 'ສະມາຊິກ' };
-const MHEAD = ['ວັນທີສະໝັກ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'pin', 'ຮູບໃບໜ້າ', 'ວັນເດືອນປີເກີດ', 'ບ້ານ', 'ເມືອງ', 'ແຂວງ', 'ເບີໂທອື່ນ']; // 25/12/2026 ຖາມວັນເກີດ ແລະ ທີ່ຢູ່ ຕອນສະໝັກ
+const MHEAD = ['ວັນທີສະໝັກ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'pin', 'ຮູບໃບໜ້າ', 'ວັນເດືອນປີເກີດ', 'ບ້ານ', 'ເມືອງ', 'ແຂວງ', 'ເບີໂທອື່ນ', 'ຮູບໂປຣໄຟລ໌']; // 25/12/2026 ຖາມວັນເກີດ ແລະ ທີ່ຢູ່ ຕອນສະໝັກ
 function memberSheet_() {
   const ss = SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(MEMBER.SHEET);
@@ -1463,6 +1465,29 @@ function driveData_(url) {
   if (!id) return '';
   try { const b = DriveApp.getFileById(id).getBlob(); return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) { return ''; }
 }
+// ຮູບໂປຣໄຟລ໌ (Toby 28/12/2026): ຄ່າເລີ່ມຕົ້ນ = ຮູບໃບໜ້າຢືນຢັນຕົວຕົນ · ລູກຄ້າປ່ຽນເປັນຮູບອື່ນໄດ້ ແຕ່ຮູບຢືນຢັນຕົວຕົນຍັງເກັບແຍກໄວ້
+function memberAvatarGet_(b) {
+  const p8 = custAuth_(b.phone, b.pin), m = memberOf_(p8);
+  const face = m && m.face ? m.face : '', av = m && m.avatar ? m.avatar : '';
+  return { avatar: driveData_(av || face), custom: !!av, hasFace: !!face };
+}
+function memberAvatarSet_(b) {
+  const p8 = custAuth_(b.phone, b.pin), m = memberOf_(p8);
+  if (!m || !m.face) throw new Error('ກະລຸນາຖ່າຍຮູບຢືນຢັນຕົວຕົນ (ຮູບໃບໜ້າ) ກ່ອນ');
+  let url = '';
+  if (b.image) {
+    const x = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(b.image));
+    if (!x) throw new Error('ຮູບບໍ່ຖືກຕ້ອງ');
+    const bytes = Utilities.base64Decode(x[3]);
+    if (bytes.length > CFG.MAX_IMAGE_BYTES) throw new Error('ຮູບໃຫຍ່ເກີນໄປ');
+    const it = DriveApp.getFoldersByName('ຮູບໂປຣໄຟລ໌ລູກຄ້າ Litpasong');
+    const fd = it.hasNext() ? it.next() : DriveApp.createFolder('ຮູບໂປຣໄຟລ໌ລູກຄ້າ Litpasong');
+    url = fd.createFile(Utilities.newBlob(bytes, x[1], p8 + '-avatar-' + Utilities.formatDate(new Date(), CFG.TZ, 'yyyyMMdd-HHmmss') + '.jpg')).getUrl();
+  }
+  if (m.avatar) driveTrash_(m.avatar);
+  memberSheet_().getRange(m.row, MHEAD.indexOf('ຮູບໂປຣໄຟລ໌') + 1).setValue(url);
+  return memberAvatarGet_(b);
+}
 function faceUrl_(p8) { const m = memberOf_(p8); return m && m.face ? m.face : ''; }
 function memberFace_(b) {
   const p8 = custAuth_(b.phone, b.pin);
@@ -1480,7 +1505,7 @@ function memberOf_(p8) {
   if (last < 2) return null;
   const rows = sh.getRange(2, 1, last - 1, MHEAD.length).getValues();
   for (let i = rows.length - 1; i >= 0; i--) {
-    if (phone8_(rows[i][2]) === p8) return { row: i + 2, name: String(rows[i][1]), phone: String(rows[i][2]).replace(/^'/, ''), pin: rows[i][3], face: String(rows[i][4] || ''),
+    if (phone8_(rows[i][2]) === p8) return { row: i + 2, name: String(rows[i][1]), phone: String(rows[i][2]).replace(/^'/, ''), pin: rows[i][3], face: String(rows[i][4] || ''), avatar: String(rows[i][10] || ''),
       dob: rows[i][5] instanceof Date ? Utilities.formatDate(rows[i][5], CFG.TZ, 'dd/MM/yyyy') : String(rows[i][5] || '').replace(/^'/, ''), village: String(rows[i][6] || ''), district: String(rows[i][7] || ''), province: String(rows[i][8] || ''), phone2: String(rows[i][9] || '').replace(/^'/, '') };
   }
   return null;
@@ -1853,7 +1878,7 @@ function staffDelDo_(b) {
     const ms = memberSheet_(), ml = ms.getLastRow();
     if (ml > 1) {
       const mr = ms.getRange(2, 1, ml - 1, MHEAD.length).getValues();
-      for (let i = mr.length - 1; i >= 0; i--) if (phone8_(mr[i][2]) === p8) { done.photos += driveTrash_(mr[i][4]); ms.deleteRow(i + 2); done.member++; }
+      for (let i = mr.length - 1; i >= 0; i--) if (phone8_(mr[i][2]) === p8) { done.photos += driveTrash_(mr[i][4]); if (mr[i][10]) done.photos += driveTrash_(mr[i][10]); ms.deleteRow(i + 2); done.member++; }
     }
     // ໃບເສັດ
     const rs = receiptSheet_(), rl = rs.getLastRow();
