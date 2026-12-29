@@ -1257,14 +1257,11 @@ function saveDeposit_(b) {
     const a = saveAuth_(phone, b.pin, true);
     const nm = name || (a.mine.length ? a.mine[a.mine.length - 1].name : '');
     if (!nm) throw new Error('ກະລຸນາໃສ່ຊື່');
-    // ມີລາຍການຝາກທີ່ຍັງບໍ່ທັນໂອນ (ຍັງບໍ່ໝົດ 15 ນາທີ): ຍອດເທົ່າກັນ → ໃຊ້ລາຍການເກົ່າ · ຍອດຕ່າງ → ຍົກເລີກອັນເກົ່າ ແລ້ວສ້າງໃໝ່ (Toby 28/12/2026)
+    // ມີລາຍການຝາກທີ່ຍັງບໍ່ທັນແນບສະລິບ (ຍັງບໍ່ໝົດ 15 ນາທີ) ຍອດເທົ່າກັນ → ໃຊ້ລາຍການເກົ່າ ບໍ່ສ້າງຊ້ຳ (Toby 28/12/2026)
+    // ຍອດຕ່າງ → ສ້າງໃໝ່ ແລະ ບໍ່ຍົກເລີກອັນເກົ່າ: ລູກຄ້າອາດໂອນແລ້ວແຕ່ຍັງບໍ່ແນບສະລິບ (ເກີດຂຶ້ນແທ້ 29/12/2026) · ອັນເກົ່າໝົດເວລາເອງ ແລະ ຍັງແນບສະລິບຊ້າໄດ້ 24 ຊມ
     const open = a.mine.filter(x => x.type === STYPE.DEP && x.status === SSTATUS.DEP_WAIT && !saveExpired_(x));
     const same = open.find(x => x.amount === amount);
     if (same) return { id: same.id, t: same.token, amount: same.amount, name: same.name, perGram: saveRef_().perGram, priceAt: saveRef_().at, reused: true };
-    if (open.length) {
-      const ss = saveSheet_();
-      open.forEach(x => { ss.getRange(x.row, SCOL['ສະຖານະ']).setValue(SSTATUS.CANCEL); ss.getRange(x.row, SCOL['ໝາຍເຫດແອັດມິນ']).setValue('ລູກຄ້າສ້າງລາຍການຝາກໃໝ່ແທນ (ຍັງບໍ່ໄດ້ໂອນ)'); x.status = SSTATUS.CANCEL; });
-    }
     const ref = saveRef_(), bal = saveBalance_(a.mine);
     if (bal.balance + bal.pending + amount > ref.cap) {
       const room = Math.max(0, Math.floor((ref.cap - bal.balance - bal.pending) / SAVE.STEP) * SAVE.STEP);
