@@ -69,7 +69,7 @@ const HEAD = ['ເລກບິນ', 'ເວລາສັ່ງ', 'ຊື່ລູ
   'ສະຖານະ', 'ຮັບຄຳພາຍໃນ', 'ໝາຍເຫດແອັດມິນ', 'token', 'pin',
   'ລິ້ງໃບຈອງ', 'ເວລາຢືນຢັນເງິນ', 'ເວລາຮັບຄຳ', 'ນັດມາຮັບ',
   'ວັນເດືອນປີເກີດ', 'ບ້ານ', 'ເມືອງ', 'ແຂວງ', 'ຮູບລູກຄ້າ',
-  'ເວລາຂາຍຄືນ', 'ລາຄາຮັບຊື້ຄືນ (ກີບ)', 'ສະລິບໂອນໃຫ້ລູກຄ້າ', 'ຮູບສະລິບ'];
+  'ເວລາຂາຍຄືນ', 'ລາຄາຮັບຊື້ຄືນ (ກີບ)', 'ສະລິບໂອນໃຫ້ລູກຄ້າ', 'ຮູບສະລິບ', 'ຜົນກວດສະລິບ'];  // ຜົນກວດສະລິບ: ລະບົບອ່ານສະລິບ ທຽບກັບບິນ (29/12/2026)
 const SITE = 'https://litpasong.com/';
 const SAVINGS_CLOSED = 'ບໍລິການຝາກເງິນປິດແລ້ວ · ຊື້ຄຳເປັນນ້ຳໜັກໄດ້ທີ່ https://litpasong.com/order.html ຫຼື ທັກແອັດມິນ WhatsApp 020 9717 0747';
 const COL = Object.fromEntries(HEAD.map((h, i) => [h, i + 1]));
@@ -115,8 +115,11 @@ function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'bad request' }); }
   try {
-    switchGate_();
+    if (!/^staff_/.test(String(body.action || ''))) switchGate_(); // ໜ້າພະນັກງານໃຊ້ໄດ້ສະເໝີ ເຖິງປິດຮ້ານ
     expireSweep_();
+    if (body.action === 'staff_home') return json_(Object.assign({ ok: true }, staffHome_(body)));
+    if (body.action === 'staff_confirm') return json_(Object.assign({ ok: true }, staffConfirm_(body)));
+    if (body.action === 'staff_slip_img') return json_(Object.assign({ ok: true }, staffSlipImg_(body)));
     if (body.action === 'create') return json_({ ok: true, order: create_(body) });
     if (body.action === 'appt') return json_({ ok: true, order: setAppt_(body) });
     if (body.action === 'slip') return json_({ ok: true, order: slip_(body) });
@@ -495,6 +498,8 @@ function slip_(b) {
   const ext = m[2] === 'jpeg' ? 'jpg' : m[2];
   const file = folder_().createFile(Utilities.newBlob(bytes, m[1], o.bill + '.' + ext));
   slipDupSave_(sh0, o.bill);
+  const chk = slipCheck_(Utilities.newBlob(bytes, m[1], o.bill + '.' + ext), { id: o.bill, amount: Number(o.total) || 0, from: laoTime_(sh.getRange(o.row, COL['ເວລາສັ່ງ']).getValue()) });
+  sh.getRange(o.row, COL['ຜົນກວດສະລິບ']).setValue(chk.text);
   sh.getRange(o.row, COL['ສະລິບ']).setValue(file.getUrl());
   slipCell_(sh.getRange(o.row, COL['ຮູບສະລິບ']), b.thumb, o.bill);
   stamp_(sh.getRange(o.row, COL['ເວລາແນບສະລິບ']));
@@ -505,7 +510,7 @@ function slip_(b) {
   }
   const warn = othersWarn_(o.phone, o.bill, o.total);
   if (warn) { const nc = sh.getRange(o.row, COL['ໝາຍເຫດແອັດມິນ']); nc.setValue(((nc.getValue() || '') + ' ' + warn).trim()); }
-  notify_(o, file.getUrl(), late, Utilities.newBlob(bytes, m[1], o.bill + '.' + ext), warn);
+  notify_(o, file.getUrl(), late, Utilities.newBlob(bytes, m[1], o.bill + '.' + ext), warn, chk);
   return publicOrder_(find_(o.bill, b.t));
 }
 
@@ -908,14 +913,14 @@ function folder_() {
   return it.hasNext() ? it.next() : DriveApp.createFolder(CFG.SLIP_FOLDER);
 }
 
-function notify_(o, slipUrl, late, img, warn) {
-  const body = (warn ? warn + '\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາລັອກລາຄາ ກວດເວລາໂອນໃນສະລິບ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ\n\nເລກບິນ: ' + o.bill + '\nລູກຄ້າ: ' + o.name + ' ' + String(o.phone).replace(/^'/, '') +
+function notify_(o, slipUrl, late, img, warn, chk) {
+  const body = (chk ? chk.text + '\n' : '') + (warn ? warn + '\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາລັອກລາຄາ ກວດເວລາໂອນໃນສະລິບ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ\n\nເລກບິນ: ' + o.bill + '\nລູກຄ້າ: ' + o.name + ' ' + String(o.phone).replace(/^'/, '') +
     '\nລາຍການ: ' + o.item + ' x ' + o.qty + (o.appt ? '\nນັດມາຮັບ: ' + o.appt : '') + '\nຍອດໂອນ: ' + Number(o.total).toLocaleString('en-US') + ' ກີບ\nສະລິບ: ' + slipUrl +
     '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + CFG.ORDER_SHEET + '" ເປັນ "' + STATUS.READY + '"';
   // 1) WhatsApp ແອັດມິນ: ສົ່ງຜ່ານບໍລິການພາຍນອກ (CallMeBot) ຈຶ່ງສົ່ງແຕ່ເລກບິນ ບໍ່ສົ່ງຊື່ ເບີ ຍອດເງິນ
-  whatsapp_((warn ? '⚠️ ລູກຄ້າມີລາຍການອື່ນຄ້າງ ກວດຍອດໃຫ້ຕົງ\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ: ' + o.bill + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + CFG.ORDER_SHEET + '"');
+  whatsapp_((chk ? chk.short + '\n' : '') + (warn ? '⚠️ ລູກຄ້າມີລາຍການອື່ນຄ້າງ ກວດຍອດໃຫ້ຕົງ\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ: ' + o.bill + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + CFG.ORDER_SHEET + '"');
   // 2) ອີເມວ ມີຮູບສະລິບໃຫຍ່ໃນນັ້ນເລີຍ
-  slipMail_({ id: o.bill, name: o.name, phone: o.phone, amount: o.total, item: o.item + ' x ' + o.qty, late: late, url: slipUrl, img: img, body: body,
+  slipMail_({ id: o.bill, name: o.name, phone: o.phone, amount: o.total, item: o.item + ' x ' + o.qty, late: late, url: slipUrl, img: img, body: body, chk: chk,
     todo: 'ຊີດ "' + CFG.ORDER_SHEET + '" → "' + STATUS.READY + '"' });
 }
 
@@ -925,8 +930,9 @@ function slipMail_(x) {
   if (!to) return;
   const h = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const amt = Number(x.amount).toLocaleString('en-US') + ' ກີບ';
-  const subject = (x.late ? '⚠️ ຊ້າ · ' : '') + amt + ' · ' + x.name + ' · ' + x.id;
+  const subject = (x.chk ? x.chk.icon + ' ' : '') + (x.late ? '⚠️ ຊ້າ · ' : '') + amt + ' · ' + x.name + ' · ' + x.id;
   const html = '<div style="font-family:sans-serif;max-width:640px;color:#2b1315">' +
+    (x.chk ? '<p style="background:' + (x.chk.level === 'ok' ? '#d7f0dc;color:#14532d' : x.chk.level === 'bad' ? '#f4c7c3;color:#9a1b1b' : '#fff2a8;color:#5b4200') + ';padding:10px;border-radius:8px;font-size:16px"><b>' + h(x.chk.head) + '</b><br>' + x.chk.items.map(h).join('<br>') + '</p>' : '') +
     (x.late ? '<p style="background:#f4c7c3;color:#9a1b1b;padding:10px;border-radius:8px;font-size:16px"><b>⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ກວດເວລາໂອນໃນສະລິບ</b></p>' : '') +
     '<div style="font-size:32px;font-weight:bold;color:#b50f22">' + h(amt) + '</div>' +
     '<div style="font-size:18px;line-height:1.6"><b>' + h(x.name) + '</b> · ' + h(String(x.phone).replace(/^'/, '')) + '<br>' + h(x.id) + ' · ' + h(x.item) +
@@ -1087,7 +1093,7 @@ const SSTATUS = {
 };
 const SHEAD = ['ເລກລາຍການ', 'ເວລາ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'ປະເພດ', 'ຈຳນວນເງິນ (ກີບ)', 'ຄ່າທຳນຽມ (ກີບ)',
   'ລາຍການຄຳ', 'ນ້ຳໜັກ (g)', 'ສະລິບ', 'ເວລາແນບສະລິບ', 'ສະຖານະ', 'ຮັບເງິນຄືນທາງ', 'ໝາຍເຫດແອັດມິນ',
-  'token', 'pin', 'ເວລາຢືນຢັນ', 'ຮູບສະລິບ', 'ສະລິບໂອນໃຫ້ລູກຄ້າ'];   // ສະລິບໂອນໃຫ້ລູກຄ້າ: ແອັດມິນວາງຮູບ (ຮູບໃນຊ່ອງ) ຫຼື ລິ້ງ Drive ຫຼັງຈ່າຍເງິນຖອນ (Toby 28/12/2026)
+  'token', 'pin', 'ເວລາຢືນຢັນ', 'ຮູບສະລິບ', 'ສະລິບໂອນໃຫ້ລູກຄ້າ', 'ຜົນກວດສະລິບ'];   // ສະລິບໂອນໃຫ້ລູກຄ້າ: ແອັດມິນວາງຮູບ (ຮູບໃນຊ່ອງ) ຫຼື ລິ້ງ Drive ຫຼັງຈ່າຍເງິນຖອນ (Toby 28/12/2026)
 const SCOL = Object.fromEntries(SHEAD.map((h, i) => [h, i + 1]));
 
 function priceSheet_() {
@@ -1134,6 +1140,7 @@ function saveRows_() {
       type: g('ປະເພດ'), amount: Number(g('ຈຳນວນເງິນ (ກີບ)')) || 0, fee: Number(g('ຄ່າທຳນຽມ (ກີບ)')) || 0,
       item: g('ລາຍການຄຳ'), grams: g('ນ້ຳໜັກ (g)'), slipAt: g('ເວລາແນບສະລິບ'), status: g('ສະຖານະ'),
       payout: g('ຮັບເງິນຄືນທາງ'), token: g('token'), pin: g('pin'), okAt: g('ເວລາຢືນຢັນ'), paySlip: !!g('ສະລິບໂອນໃຫ້ລູກຄ້າ'),
+      slipUrl: String(g('ສະລິບ') || ''), check: String(g('ຜົນກວດສະລິບ') || ''), note: String(g('ໝາຍເຫດແອັດມິນ') || ''),
     };
   });
 }
@@ -1319,7 +1326,9 @@ function saveSlip_(b) {
   slipDupCheck_(sh0, t.id);
   const file = folder_().createFile(Utilities.newBlob(bytes, m[1], t.id + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2])));
   slipDupSave_(sh0, t.id);
+  const chk = slipCheck_(Utilities.newBlob(bytes, m[1], t.id + '.jpg'), { id: t.id, amount: t.amount, from: laoTime_(t.time) });
   const sh = saveSheet_();
+  sh.getRange(t.row, SCOL['ຜົນກວດສະລິບ']).setValue(chk.text);
   sh.getRange(t.row, SCOL['ສະລິບ']).setValue(file.getUrl());
   slipCell_(sh.getRange(t.row, SCOL['ຮູບສະລິບ']), b.thumb, t.id);
   stamp_(sh.getRange(t.row, SCOL['ເວລາແນບສະລິບ']));
@@ -1328,11 +1337,11 @@ function saveSlip_(b) {
   if (late) { const nc = sh.getRange(t.row, SCOL['ໝາຍເຫດແອັດມິນ']); nc.setValue(('⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ' + SAVE.PAY_MINUTES + ' ນາທີ ກວດເວລາໂອນໃນສະລິບ ' + (nc.getValue() || '')).trim()); }
   const warn = othersWarn_(t.phone, t.id, t.amount);
   if (warn) { const nc = sh.getRange(t.row, SCOL['ໝາຍເຫດແອັດມິນ']); nc.setValue(((nc.getValue() || '') + ' ' + warn).trim()); }
-  const body = (warn ? warn + '\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ກວດເວລາໂອນ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
+  const body = chk.text + '\n' + (warn ? warn + '\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ກວດເວລາໂອນ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
     '\nຍອດຝາກ: ' + t.amount.toLocaleString('en-US') + ' ກີບ\nສະລິບ: ' + file.getUrl() +
     '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + SAVE.SHEET + '" ເປັນ "' + SSTATUS.DEP_OK + '"';
-  whatsapp_((warn ? '⚠️ ລູກຄ້າມີລາຍການອື່ນຄ້າງ ກວດຍອດໃຫ້ຕົງ\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ: ' + t.id + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + SAVE.SHEET + '"');
-  slipMail_({ id: t.id, name: t.name, phone: t.phone, amount: t.amount, item: 'ອອມເປັນເງິນ', late: late, url: file.getUrl(), body: body,
+  whatsapp_(chk.short + '\n' + (warn ? '⚠️ ລູກຄ້າມີລາຍການອື່ນຄ້າງ ກວດຍອດໃຫ້ຕົງ\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ: ' + t.id + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + SAVE.SHEET + '"');
+  slipMail_({ id: t.id, name: t.name, phone: t.phone, amount: t.amount, item: 'ອອມເປັນເງິນ', late: late, url: file.getUrl(), body: body, chk: chk,
     img: Utilities.newBlob(bytes, m[1], t.id + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2])), todo: 'ຊີດ "' + SAVE.SHEET + '" → "' + SSTATUS.DEP_OK + '"' });
   return savePublic_(saveFind_(b.id, b.t));
 }
@@ -1824,6 +1833,7 @@ function openItems_(p8, hours) {
     if (p8 && phone8_(g('ເບີໂທ')) !== p8) return;
     out.push({ kind: 'bill', id: String(g('ເລກບິນ')), row: i + 2, name: String(g('ຊື່ລູກຄ້າ') || ''), phone: String(g('ເບີໂທ') || '').replace(/^'/, ''),
       amount: Number(g('ຍອດໂອນ (ກີບ)')) || 0, item: String(g('ລາຍການ') || ''), status: st, slip: !!g('ສະລິບ'),
+      slipUrl: String(g('ສະລິບ') || ''), check: String(g('ຜົນກວດສະລິບ') || ''), slipAt: toDate_(g('ເວລາແນບສະລິບ')),
       time: Utilities.formatDate(d, CFG.TZ, 'dd/MM HH:mm'), ms: d.getTime() });
   });
   saveRows_().forEach(t => {
@@ -1832,7 +1842,7 @@ function openItems_(p8, hours) {
     if (!d || d.getTime() < since) return;
     if (p8 && phone8_(t.phone) !== p8) return;
     out.push({ kind: 'save', id: t.id, row: t.row, name: t.name, phone: String(t.phone || ''), amount: t.amount, item: 'ອອມເປັນເງິນ', status: t.status,
-      slip: !!(t.slipAt || t.slipUrl), time: Utilities.formatDate(d, CFG.TZ, 'dd/MM HH:mm'), ms: d.getTime() });
+      slip: !!(t.slipAt || t.slipUrl), slipUrl: t.slipUrl, check: t.check, slipAt: toDate_(t.slipAt), time: Utilities.formatDate(d, CFG.TZ, 'dd/MM HH:mm'), ms: d.getTime() });
   });
   return out.sort((a, b) => b.ms - a.ms);
 }
@@ -1875,6 +1885,189 @@ function staffPaidLate_(b) {
     SpreadsheetApp.flush();
     mailAdmin_('✅ ຢືນຢັນເງິນເຂົ້າ (ບໍ່ມີສະລິບ) ' + x.amount.toLocaleString('en-US') + ' ກີບ · ' + x.name + ' · ' + x.id, note);
     return { id: x.id, staff: staff };
+  } finally { lock.releaseLock(); }
+}
+
+// ---------- ກວດສະລິບອັດຕະໂນມັດ (Toby 29/12/2026) ----------
+// ລູກຄ້າແນບສະລິບ → Google Drive ອ່ານຕົວໜັງສືໃນຮູບ (OCR) → ທຽບກັບລາຍການ: ຍອດເງິນ, ຊື່ຜູ້ຮັບ (ຮ້ານ), ເວລາໂອນ, ເລກອ້າງອີງຊ້ຳ
+// ຜົນໃສ່ຖັນ "ຜົນກວດສະລິບ" + ອີເມວ/Telegram · ລະບົບບໍ່ຢືນຢັນເອງ: ແອັດມິນເບິ່ງເງິນເຂົ້າໃນ BCEL ແລ້ວກົດຢືນຢັນໃນໜ້າພະນັກງານ
+// ເພາະສະລິບປອມເຮັດໃຫ້ທຸກຢ່າງຕົງໄດ້ · ຖ້າອ່ານບໍ່ໄດ້ ຫຼື ຜິດພາດ ລູກຄ້າຍັງແນບສະລິບໄດ້ປົກກະຕິ
+const SLIPCHK = {
+  SHOP: /ລິດປະສົງ|ລິດປະສິງ|ລິດປະສົງ|L[I1]TH?PAS[O0]NG|L[I1]DPAS[O0]NG|PHAK[O0]US[O0]N/i,
+  BEFORE_MIN: 10,   // ເວລາໂອນກ່ອນສ້າງລາຍການໄດ້ບໍ່ເກີນ 10 ນາທີ (ໂມງໂທລະສັບບໍ່ຕົງ)
+  AFTER_MIN: 5,     // ແລະ ບໍ່ຫຼັງເວລາແນບສະລິບເກີນ 5 ນາທີ
+};
+const laoDate_ = (y, mo, d, h, mi, s) => new Date(Date.UTC(y < 100 ? 2000 + y : y, mo - 1, d, h - 7, mi, s || 0)); // ເວລາລາວ UTC+7
+function laoTime_(v) {
+  if (v instanceof Date) return v;
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(v || ''));
+  return m ? laoDate_(+m[3], +m[2], +m[1], +m[4], +m[5], +(m[6] || 0)) : null;
+}
+const kipTxt_ = n => Number(n || 0).toLocaleString('en-US');
+const MON_ = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+
+// ອ່ານຂໍ້ມູນຈາກຕົວໜັງສືໃນສະລິບ
+function slipParse_(text) {
+  const T = String(text || '').replace(/[\u00a0\t]/g, ' ');
+  const U = T.toUpperCase();
+  const nums = [], lak = [];
+  const numRe = /\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:\.\d{1,2})?/g;
+  const val = x => {
+    let v = x;
+    if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(v)) v = v.replace(/\.\d{1,2}$/, '').replace(/,/g, '');
+    else if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(v)) v = v.replace(/,\d{1,2}$/, '').replace(/\./g, '');
+    else v = v.replace(/\.\d{1,2}$/, '');
+    return Number(v);
+  };
+  let m;
+  while ((m = numRe.exec(U))) nums.push(val(m[0]));
+  // ຍອດທີ່ຢູ່ຕິດ LAK / ກີບ / ₭
+  const lakRe = /(?:LAK|KIP|₭|ກີບ)\s*[-–]?\s*(\d[\d,.]*\d)|(\d[\d,.]*\d)\s*(?:LAK|KIP|₭|ກີບ)/g;
+  while ((m = lakRe.exec(U))) { const v = val(m[1] || m[2]); if (v >= 1000) lak.push(v); }
+  // ເວລາ
+  const times = [];
+  const push = (y, mo, d, h, mi, s) => { if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h < 24 && mi < 60) times.push(laoDate_(y, mo, d, h, mi, s)); };
+  const tRes = [
+    [/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})[\s,|]*(?:ເວລາ|TIME)?[\s,:|]*(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?/g, x => push(+x[3], +x[2], +x[1], +x[4], +x[5], +(x[6] || 0))],
+    [/(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})[\sT,|]*(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?/g, x => push(+x[1], +x[2], +x[3], +x[4], +x[5], +(x[6] || 0))],
+    [/(\d{1,2})[\s-]*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s,-]*(\d{4}|\d{2})[\s,|]*(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?/g, x => push(+x[3], MON_[x[2]], +x[1], +x[4], +x[5], +(x[6] || 0))],
+  ];
+  tRes.forEach(([re, f]) => { let x; while ((x = re.exec(U))) f(x); });
+  // ເລກອ້າງອີງ: ຕົວອັກສອນປົນຕົວເລກ 10–20 ໂຕ ຫຼື BCEL ແບບ "2026 12 29 4417410"
+  const refs = {};
+  (U.match(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,20}\b/g) || []).forEach(r => { refs[r] = 1; });
+  let r2; const bRe = /\b(20\d{2}) ?(\d{2}) ?(\d{2}) ?(\d{6,8})\b/g;
+  while ((r2 = bRe.exec(U))) refs[r2[1] + r2[2] + r2[3] + r2[4]] = 1;
+  return { nums: nums, lak: lak, times: times, refs: Object.keys(refs), shop: SLIPCHK.SHOP.test(T), len: T.replace(/\s/g, '').length };
+}
+const refKey_ = r => 'SLIPREF_' + String(r).replace(/O/g, '0').replace(/[IL]/g, '1');
+
+// ທຽບກັບລາຍການ. exp = { id, amount, from (ເວລາສ້າງລາຍການ), now? }
+function slipJudge_(p, exp, refOwner) {
+  const items = []; let bad = 0, unk = 0;
+  const now = exp.now || new Date();
+  // 1) ຍອດເງິນ
+  if (p.nums.indexOf(exp.amount) >= 0) items.push('✅ ຍອດ ' + kipTxt_(exp.amount) + ' ກີບ ຕົງ');
+  else if (p.lak.length) { bad++; items.push('❌ ຍອດໃນສະລິບ ' + kipTxt_(p.lak[0]) + ' ບໍ່ຕົງ ' + kipTxt_(exp.amount) + ' ກີບ'); }
+  else { unk++; items.push('❓ ອ່ານຍອດເງິນບໍ່ໄດ້'); }
+  // 2) ຜູ້ຮັບ
+  if (p.shop) items.push('✅ ໂອນເຂົ້າບັນຊີຮ້ານ');
+  else { unk++; items.push('❓ ອ່ານຊື່ຜູ້ຮັບບໍ່ໄດ້ (ກວດວ່າເປັນບັນຊີຮ້ານ)'); }
+  // 3) ເວລາໂອນ
+  const from = exp.from instanceof Date ? exp.from.getTime() - SLIPCHK.BEFORE_MIN * 60000 : 0;
+  const to = now.getTime() + SLIPCHK.AFTER_MIN * 60000;
+  const fmt = d => { const l = new Date(d.getTime() + 7 * 3600000); const z = n => String(n).padStart(2, '0'); return z(l.getUTCDate()) + '/' + z(l.getUTCMonth() + 1) + ' ' + z(l.getUTCHours()) + ':' + z(l.getUTCMinutes()); };
+  const inWin = p.times.filter(d => d.getTime() >= from && d.getTime() <= to);
+  if (inWin.length) items.push('✅ ເວລາໂອນ ' + fmt(inWin[0]));
+  else if (p.times.length) { bad++; items.push('❌ ເວລາໂອນ ' + fmt(p.times[0]) + ' ບໍ່ກົງກັບເວລາລາຍການ' + (exp.from instanceof Date ? ' (' + fmt(exp.from) + ')' : '') + ', ອາດເປັນສະລິບເກົ່າ'); }
+  else { unk++; items.push('❓ ອ່ານເວລາໂອນບໍ່ໄດ້'); }
+  // 4) ເລກອ້າງອີງຊ້ຳ
+  const dup = p.refs.map(r => [r, refOwner(r)]).filter(x => x[1] && x[1] !== exp.id);
+  if (dup.length) { bad++; items.push('❌ ເລກອ້າງອີງ ' + dup[0][0] + ' ເຄີຍໃຊ້ກັບ ' + dup[0][1] + ' ແລ້ວ (ສະລິບຊ້ຳ)'); }
+  else if (p.refs.length) items.push('✅ ອ້າງອີງ ' + p.refs.slice(0, 2).join(' / ') + ' ບໍ່ຊ້ຳ');
+  else { unk++; items.push('❓ ອ່ານເລກອ້າງອີງບໍ່ໄດ້'); }
+  const level = bad ? 'bad' : unk ? 'unk' : 'ok';
+  const icon = { ok: '✅', unk: '⚠️', bad: '❌' }[level];
+  const head = { ok: '✅ ສະລິບຕົງ · ກວດເງິນເຂົ້າ BCEL ແລ້ວກົດຢືນຢັນ', unk: '⚠️ ອ່ານສະລິບບໍ່ຄົບ · ເບິ່ງສະລິບເອງ', bad: '❌ ສະລິບມີຈຸດບໍ່ຕົງ · ຢ່າຢືນຢັນຈົນກວ່າຈະກວດ' }[level];
+  return { level: level, icon: icon, head: head, items: items, refs: p.refs,
+    text: head + ' | ' + items.join(' · '), short: icon + ' ລະບົບກວດສະລິບ: ' + { ok: 'ຕົງ', unk: 'ອ່ານບໍ່ຄົບ', bad: 'ມີຈຸດບໍ່ຕົງ' }[level] };
+}
+// Google Drive OCR: ອັບຮູບເປັນ Google Docs ຊົ່ວຄາວ → ເອົາຕົວໜັງສື → ລຶບຖິ້ມ (ໃຊ້ສິດ Drive ທີ່ສະຄຣິບມີຢູ່ແລ້ວ)
+function slipOcr_(blob) {
+  const auth = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+  const up = lang => {
+    const bd = 'lps' + Date.now();
+    const meta = JSON.stringify({ name: 'ocr-tmp-' + Date.now(), mimeType: 'application/vnd.google-apps.document' });
+    const payload = Utilities.newBlob('--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + bd + '\r\nContent-Type: ' + blob.getContentType() + '\r\n\r\n').getBytes()
+      .concat(blob.getBytes()).concat(Utilities.newBlob('\r\n--' + bd + '--').getBytes());
+    return UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id' + (lang ? '&ocrLanguage=' + lang : ''),
+      { method: 'post', contentType: 'multipart/related; boundary=' + bd, payload: payload, headers: auth, muteHttpExceptions: true });
+  };
+  let r = up('lo');
+  if (r.getResponseCode() !== 200) r = up('');
+  if (r.getResponseCode() !== 200) { console.warn('slipOcr_ upload ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200)); return ''; }
+  const id = JSON.parse(r.getContentText()).id;
+  try {
+    const t = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '/export?mimeType=text/plain', { headers: auth, muteHttpExceptions: true });
+    return t.getResponseCode() === 200 ? t.getContentText('UTF-8') : '';
+  } finally {
+    try { UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id, { method: 'delete', headers: auth, muteHttpExceptions: true }); } catch (e) {}
+  }
+}
+// ກວດສະລິບ 1 ໃບ: ບໍ່ເຄີຍ throw (ລູກຄ້າແນບສະລິບໄດ້ສະເໝີ)
+function slipCheck_(blob, exp) {
+  try {
+    const text = slipOcr_(blob);
+    const p = slipParse_(text);
+    if (p.len < 15) return { level: 'unk', icon: '⚠️', head: '⚠️ ລະບົບອ່ານສະລິບບໍ່ໄດ້ · ເບິ່ງສະລິບເອງ', items: [], refs: [], text: '⚠️ ລະບົບອ່ານສະລິບບໍ່ໄດ້ · ເບິ່ງສະລິບເອງ', short: '⚠️ ລະບົບກວດສະລິບ: ອ່ານບໍ່ໄດ້' };
+    const props = PropertiesService.getScriptProperties();
+    const res = slipJudge_(p, exp, r => props.getProperty(refKey_(r)));
+    // ຈື່ເລກອ້າງອີງ ກັນເອົາສະລິບໃບດຽວກັນ (ຖ່າຍໜ້າຈໍໃໝ່) ມາໃຊ້ຊ້ຳ
+    p.refs.forEach(r => { if (!props.getProperty(refKey_(r))) { try { props.setProperty(refKey_(r), exp.id); } catch (e) {} } });
+    return res;
+  } catch (e) {
+    console.warn('slipCheck_ ' + e);
+    return { level: 'unk', icon: '⚠️', head: '⚠️ ລະບົບກວດສະລິບບໍ່ສຳເລັດ · ເບິ່ງສະລິບເອງ', items: [], refs: [], text: '⚠️ ລະບົບກວດສະລິບບໍ່ສຳເລັດ · ເບິ່ງສະລິບເອງ', short: '⚠️ ລະບົບກວດສະລິບ: ບໍ່ສຳເລັດ' };
+  }
+}
+// ທົດສອບ: ເລືອກ testSlipCheck ແລ້ວກົດ Run → ກວດສະລິບລ່າສຸດໃນຊີດ "ອອມຄຳ" (ບໍ່ປ່ຽນຂໍ້ມູນໃນຊີດ) ເບິ່ງຜົນໃນ Execution log
+function testSlipCheck() {
+  const t = saveRows_().filter(r => r.slipUrl).pop();
+  if (!t) { Logger.log('ຍັງບໍ່ມີສະລິບ'); return; }
+  const id = (/\/d\/([\w-]+)/.exec(t.slipUrl) || [])[1];
+  const text = slipOcr_(DriveApp.getFileById(id).getBlob());
+  Logger.log('ຕົວໜັງສືທີ່ອ່ານໄດ້:\n' + text);
+  Logger.log(slipJudge_(slipParse_(text), { id: t.id, amount: t.amount, from: laoTime_(t.time), now: laoTime_(t.slipAt) || new Date() }, () => '').text);
+}
+
+// ---------- ໜ້າພະນັກງານ: ໂຫຼດເທື່ອດຽວ (ໄວຂຶ້ນ 29/12/2026) ----------
+// ເມື່ອກ່ອນໜ້າຫຼັກສົ່ງ 4 ຄຳຂໍພ້ອມກັນ + ທຸກ 20 ວິນາທີ ເຮັດໃຫ້ກົດປຸ່ມແລ້ວຊ້າ · ຕອນນີ້ລວມເປັນ 1 ຄຳຂໍ ແລະ ສະຫຼຸບເກັບໄວ້ 60 ວິນາທີ
+function staffHome_(b) {
+  const staff = staffAuth_(b.pin);
+  const out = { staff: staff };
+  const safe = (k, f) => { try { out[k] = f(); } catch (e) { out[k + 'Err'] = String(e.message || e); } };
+  const items = openItems_('', UNPAID_HOURS);
+  safe('checks', () => items.filter(x => x.status === STATUS.WAIT_CHECK && x.slip).map(x => ({ id: x.id, kind: x.kind, name: x.name, phone: x.phone, amount: x.amount, item: x.item,
+    time: x.time, slipAt: x.slipAt instanceof Date ? Utilities.formatDate(x.slipAt, CFG.TZ, 'dd/MM HH:mm') : '', check: x.check || '' })));
+  safe('unpaid', () => items.filter(x => x.status === STATUS.EXPIRED && !x.slip).map(x => { delete x.row; delete x.slipUrl; return x; }));
+  safe('resets', () => staffResets_(b).resets);
+  safe('del', () => staffDelList_(b).list);
+  if (b.ov) safe('ov', () => {
+    const c = CacheService.getScriptCache(), k = 'ov_' + (b.ov === 'all' ? 'all' : 'today');
+    const hit = !b.fresh && c.get(k);
+    if (hit) return JSON.parse(hit);
+    const v = staffOverview_({ pin: b.pin, scope: b.ov });
+    try { c.put(k, JSON.stringify(v), 60); } catch (e) {}
+    return v;
+  });
+  return out;
+}
+// ຮູບສະລິບ ຂະໜາດເຕັມ ສຳລັບໜ້າພະນັກງານ
+function staffSlipImg_(b) {
+  staffAuth_(b.pin);
+  const x = openItems_('', UNPAID_HOURS).find(i => i.id === String(b.id || '').toUpperCase());
+  if (!x || !x.slipUrl) throw new Error('ບໍ່ພົບສະລິບ');
+  return { img: driveData_(x.slipUrl) };
+}
+// ຢືນຢັນເງິນເຂົ້າ (ລາຍການ "ລໍຖ້າກວດເງິນ") ຈາກໜ້າພະນັກງານ · ບໍ່ຕ້ອງເຂົ້າໄປປ່ຽນໃນຊີດ
+function staffConfirm_(b) {
+  const staff = staffAuth_(b.pin);
+  const id = String(b.id || '').trim().toUpperCase();
+  const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm:ss');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const x = openItems_('', UNPAID_HOURS).find(i => i.id.toUpperCase() === id);
+    if (!x || x.status !== STATUS.WAIT_CHECK) throw new Error('ລາຍການນີ້ຢືນຢັນບໍ່ໄດ້ (ບໍ່ພົບ ຫຼື ຢືນຢັນໄປແລ້ວ)');
+    const sh = x.kind === 'bill' ? orders_() : saveSheet_();
+    const C = x.kind === 'bill' ? COL : SCOL;
+    const stc = sh.getRange(x.row, C['ສະຖານະ']);
+    const to = x.kind === 'bill' ? STATUS.READY : SSTATUS.DEP_OK;
+    stc.setValue(to);
+    stamp_(sh.getRange(x.row, x.kind === 'bill' ? COL['ເວລາຢືນຢັນເງິນ'] : SCOL['ເວລາຢືນຢັນ']));
+    try { const old = stc.getNote(); stc.setNote((old ? old + '\n' : '') + when + '  ' + STATUS.WAIT_CHECK + ' → ' + to + '  (ໜ້າພະນັກງານ: ' + staff + ')'); } catch (e) {}
+    SpreadsheetApp.flush();
+    return { id: x.id, staff: staff, amount: x.amount };
   } finally { lock.releaseLock(); }
 }
 

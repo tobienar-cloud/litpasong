@@ -88,6 +88,12 @@ dd.big{font-size:20px;color:var(--maroon)}
       <div id="rs-list" style="display:grid;gap:10px"></div>
       <div id="rs-err" class="msg bad" hidden></div>
     </div>
+    <div class="card" id="ck-card" hidden style="border:2px solid #1f7a3a">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="color:var(--maroon);font-size:18px">💳 ລໍຖ້າຢືນຢັນເງິນເຂົ້າ</b><button class="btn line" id="home-refresh" style="width:auto;padding:6px 12px;font-size:15px">ໂຫຼດໃໝ່</button></div>
+      <p class="note">ລະບົບອ່ານສະລິບ ແລະ ທຽບກັບລາຍການໃຫ້ແລ້ວ · ເປີດ BCEL One ເບິ່ງວ່າມີເງິນເຂົ້າຍອດນີ້ແທ້ ແລ້ວກົດຢືນຢັນ · ສະລິບປອມເຮັດໃຫ້ຂໍ້ມູນຕົງໄດ້ ຈຶ່ງຕ້ອງເບິ່ງເງິນເຂົ້າທຸກເທື່ອ</p>
+      <div id="ck-err" class="msg bad" hidden></div>
+      <div id="ck-list" style="display:grid;gap:10px"></div>
+    </div>
     <button class="btn big" id="scan-btn">📷 ສະແກນ QR</button>
     <p class="note" style="text-align:center;margin-top:-6px">ໃບຈອງ (ມອບຄຳ / ຮັບເງິນສົດ) · ບັດສະມາຊິກ (ເພີ່ມແຕ້ມ) · ລາຍການຝາກ SAV (ຮັບເງິນສົດ)</p>
     <div id="cam" hidden><video id="video" playsinline muted></video><div class="frame"></div></div>
@@ -203,13 +209,22 @@ const ST = { READY: 'ຈ່າຍແລ້ວ ພ້ອມຮັບ', DONE: 'ຮ
 let PIN = '', ORDER = null, stream = null, armed = false;
 const store = { get(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }, set(k,v){ try { v ? localStorage.setItem(k,v) : localStorage.removeItem(k); } catch(e){} } };
 
-async function post(params) {
-  const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(Object.assign({ pin: PIN }, params)) });
-  const j = await res.json();
-  if (!j.ok) throw new Error(j.error || 'ເກີດຂໍ້ຜິດພາດ');
-  return j;
+// ແຖບ "ກຳລັງໂຫຼດ" ເທິງສຸດ: ກົດແລ້ວເຫັນທັນທີວ່າລະບົບກຳລັງເຮັດວຽກ ບໍ່ຕ້ອງກົດຊ້ຳ (29/12/2026)
+let BUSY = 0;
+const busyBar = document.createElement('div');
+busyBar.id = 'busy'; busyBar.hidden = true; busyBar.textContent = 'ກຳລັງໂຫຼດ…';
+busyBar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:50;background:#f3c344;color:#4a2a00;text-align:center;font-weight:bold;padding:6px;font-size:15px';
+document.body.appendChild(busyBar);
+async function post(params, quiet) {
+  if (!quiet) { BUSY++; busyBar.hidden = false; }
+  try {
+    const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(Object.assign({ pin: PIN }, params)) });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || 'ເກີດຂໍ້ຜິດພາດ');
+    return j;
+  } finally { if (!quiet) { BUSY = Math.max(0, BUSY - 1); busyBar.hidden = !BUSY; } }
 }
-function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') { loadOv(); loadDel(); loadUnpaid(); } }
+function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') loadHome(); }
 function err(id, t) { $(id).textContent = t || ''; $(id).hidden = !t; }
 function billFrom(text) { const m = /(LPS|SAV)-\d{8}-\d{4}|LPM-\d{8}-[0-9A-F]{10}/i.exec(String(text || '')); return m ? m[0].toUpperCase() : ''; }
 const kip = n => Number(n || 0).toLocaleString('en-US') + ' ກີບ';
@@ -240,10 +255,11 @@ async function lookup(bill) {
   if (!bill) return err('scan-err', 'ບໍ່ພົບເລກບິນ ກວດອີກຄັ້ງ (ຕົວຢ່າງ LPS-20261128-0001)');
   if (/^LPM-/.test(bill)) return memberOpen(bill);
   if (/^SAV-/.test(bill)) return saveOpen(bill);
-  $('find-btn').disabled = true;
+  if ($('find-btn').disabled) return;
+  $('find-btn').disabled = true; $('find-btn').textContent = 'ກຳລັງຊອກ…';
   try { const j = await post({ action: 'staff_lookup', bill }); render(j.order); }
   catch (e) { show('v-scan'); err('scan-err', e.message); }
-  finally { $('find-btn').disabled = false; }
+  finally { $('find-btn').disabled = false; $('find-btn').textContent = 'ຄົ້ນຫາ'; }
 }
 $('find-btn').onclick = () => lookup(billFrom($('bill').value));
 $('bill').addEventListener('keydown', e => { if (e.key === 'Enter') $('find-btn').click(); });
@@ -388,11 +404,12 @@ $('m-next').onclick = () => { $('bill').value = ''; show('v-scan'); };
 // ---- ສະຫຼຸບ ແລະ ຄົ້ນຫາລູກຄ້າ ----
 let OV_SCOPE = 'today';
 function stat(k, v) { return '<div style="background:#fff8ec;border:1px solid var(--line);border-radius:10px;padding:10px"><div class="note">' + k + '</div><b style="font-size:19px;color:var(--maroon)">' + v + '</b></div>'; }
-async function loadOv() {
+function renderOv(j, e) {
   err('ov-err');
   $('ov-today').className = 'btn ' + (OV_SCOPE === 'today' ? 'maroon' : 'line'); $('ov-all').className = 'btn ' + (OV_SCOPE === 'all' ? 'maroon' : 'line');
   try {
-    const j = await post({ action: 'staff_overview', scope: OV_SCOPE });
+    if (e) throw new Error(e);
+    if (!j) return;
     $('ov-stats').innerHTML = stat(OV_SCOPE === 'today' ? 'ລູກຄ້າໄດ້ແຕ້ມມື້ນີ້' : 'ລູກຄ້າໄດ້ແຕ້ມທັງໝົດ', j.customers + ' ຄົນ')
       + stat('ເພີ່ມແຕ້ມ', j.adds + ' ເທື່ອ · ' + pts(j.grams) + ' ແຕ້ມ')
       + stat('ສະມາຊິກທັງໝົດ', j.members + ' ຄົນ') + stat(OV_SCOPE === 'today' ? 'ສະໝັກໃໝ່ມື້ນີ້' : 'ແລກຂອງລາງວັນ', (OV_SCOPE === 'today' ? j.newToday : j.prizes) + (OV_SCOPE === 'today' ? ' ຄົນ' : ' ເທື່ອ'))
@@ -412,8 +429,8 @@ async function loadOv() {
     $('ov-list').querySelectorAll('button').forEach(b => b.onclick = () => { const x = j.list[Number(b.dataset.i)]; if (x.code) memberOpen(x.code); });
   } catch (e) { err('ov-err', e.message); }
 }
-$('ov-today').onclick = () => { OV_SCOPE = 'today'; loadOv(); };
-$('ov-all').onclick = () => { OV_SCOPE = 'all'; loadOv(); };
+$('ov-today').onclick = () => { OV_SCOPE = 'today'; loadHome(true); };
+$('ov-all').onclick = () => { OV_SCOPE = 'all'; loadHome(true); };
 async function search() {
   err('sq-err'); $('sq-list').innerHTML = '<p class="note">ກຳລັງຄົ້ນຫາ…</p>';
   try {
@@ -428,10 +445,10 @@ $('sq').onkeydown = e => { if (e.key === 'Enter') search(); };
 
 // ---- ກວດເງິນເຂົ້າ: ລາຍການໝົດເວລາໂອນທີ່ບໍ່ມີສະລິບ (29/12/2026) ----
 let upArm = '';
-async function loadUnpaid() {
+function renderUnpaid(list) {
   err('up-err');
   try {
-    const j = await post({ action: 'staff_unpaid' });
+    const j = { list: list || [] };
     $('up-card').hidden = !j.list.length;
     $('up-list').innerHTML = j.list.map((x, i) => '<div class="up-item" style="background:#fff8ec;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:6px">'
       + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + esc(x.name || '—') + '</b><span class="note">' + esc(x.time) + '</span></div>'
@@ -453,10 +470,10 @@ async function loadUnpaid() {
 }
 
 // ---- ຄຳຂໍລຶບບັນຊີ ----
-async function loadDel() {
+function renderDel(list) {
   err('del-err');
   try {
-    const j = await post({ action: 'staff_del_list' });
+    const j = { list: list || [] };
     $('del-card').hidden = !j.list.length;
     $('del-list').innerHTML = j.list.map((x, i) => '<div class="del-item" style="background:#fff8ec;border:1px solid var(--line);border-radius:12px;padding:12px">'
       + '<b>' + esc(x.name || '—') + '</b> · ' + esc(x.phone) + '<br><span class="note">ຂໍເມື່ອ ' + esc(x.at) + ' · ບິນ ' + x.bills + ' ໃບ</span>'
@@ -497,19 +514,75 @@ function renderResets(list) {
     </div>`).join('');
   $('rs-list').querySelectorAll('button[data-rid]').forEach(b => b.onclick = () => approveReset(b.dataset.rid));
 }
-async function loadResets() {
-  if (!PIN) return;
-  try { const j = await post({ action: 'staff_resets' }); err('rs-err'); renderResets(j.resets || []); }
-  catch (e) { if (!/unknown action/.test(e.message)) { $('rs-card').hidden = false; err('rs-err', e.message); } }
-}
+const loadResets = () => loadHome(true);
 async function approveReset(rid) {
   if (rsArm !== rid) { rsArm = rid; return loadResets(); }
   rsArm = '';
   try { const j = await post({ action: 'staff_reset_approve', rid }); err('rs-err'); renderResets(j.resets || []); }
   catch (e) { err('rs-err', e.message); loadResets(); }
 }
-$('rs-refresh').onclick = loadResets;
-function watchResets() { clearInterval(rsTimer); loadResets(); rsTimer = setInterval(() => { if (!$('v-scan').hidden) loadResets(); }, 20000); }
+$('rs-refresh').onclick = () => loadHome(true);
+$('home-refresh').onclick = () => loadHome(true);
+// ໂຫຼດໜ້າຫຼັກເທື່ອດຽວ (ເມື່ອກ່ອນ 4 ຄຳຂໍພ້ອມກັນ) · ບໍ່ໂຫຼດຊ້ຳຖ້າຫາກໍໂຫຼດ < 15 ວິນາທີ · ອັບເດດເອງທຸກ 30 ວິນາທີ ເມື່ອເປີດໜ້ານີ້ຢູ່
+let homeAt = 0, homeBusy = false, homeAgain = false;
+async function loadHome(force, quiet) {
+  if (!PIN) return;
+  if (homeBusy) { if (force) homeAgain = true; return; }
+  if (!force && Date.now() - homeAt < 15000) return;
+  homeBusy = true;
+  try {
+    const j = await post({ action: 'staff_home', ov: OV_SCOPE, fresh: !!force }, quiet);
+    homeAt = Date.now();
+    err('rs-err'); renderResets(j.resets || []);
+    renderChecks(j.checks || [], j.checksErr);
+    renderUnpaid(j.unpaid || []);
+    renderDel(j.del || []);
+    renderOv(j.ov, j.ovErr);
+  } catch (e) { err('scan-err', 'ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ: ' + e.message); }
+  finally { homeBusy = false; if (homeAgain) { homeAgain = false; loadHome(true); } }
+}
+function watchResets() {
+  clearInterval(rsTimer);
+  rsTimer = setInterval(() => { if (!$('v-scan').hidden && document.visibilityState === 'visible' && !BUSY) loadHome(true, true); }, 30000);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && PIN && !$('v-scan').hidden) loadHome(); });
+
+// ---- ລໍຖ້າຢືນຢັນເງິນເຂົ້າ: ລູກຄ້າແນບສະລິບແລ້ວ ລະບົບກວດສະລິບໃຫ້ (29/12/2026) ----
+let ckArm = '';
+function ckColor(c) { return /^✅/.test(c) ? ['#e6f5ea', '#1f7a3a'] : /^❌/.test(c) ? ['#fde8e6', '#9a1b1b'] : ['#fff6d6', '#7a5200']; }
+function renderChecks(list, e) {
+  err('ck-err', e || '');
+  $('ck-card').hidden = !list.length && !e;
+  $('ck-list').innerHTML = list.map((x, i) => {
+    const c = x.check || '⚠️ ຍັງບໍ່ໄດ້ກວດດ້ວຍລະບົບ (ສະລິບກ່ອນອັບເດດ) · ເບິ່ງສະລິບເອງ';
+    const parts = c.split(' | '), col = ckColor(c);
+    return '<div class="ck-item" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px">'
+      + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + esc(x.name || '—') + '</b><span class="note">ແນບ ' + esc(x.slipAt || x.time) + '</span></div>'
+      + '<div><b style="font-size:22px;color:var(--maroon)">' + kip(x.amount) + '</b> · ' + esc(x.item) + '</div>'
+      + '<div class="note">' + esc(x.id) + ' · ' + esc(x.phone) + '</div>'
+      + '<div style="background:' + col[0] + ';color:' + col[1] + ';border-radius:10px;padding:8px 10px;font-size:15px;line-height:1.5"><b>' + esc(parts[0]) + '</b>' + (parts[1] ? '<br>' + esc(parts[1]).split(' · ').join('<br>') : '') + '</div>'
+      + '<div id="ck-img-' + i + '"></div>'
+      + '<div class="row"><button class="btn line" data-v="' + i + '" style="flex:1">🧾 ເບິ່ງສະລິບ</button>'
+      + '<button class="btn maroon" data-k="' + i + '" style="flex:2">' + (ckArm === x.id ? 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນ ' + kip(x.amount) : '✅ ເງິນເຂົ້າແລ້ວ · ຢືນຢັນ') + '</button></div></div>';
+  }).join('');
+  $('ck-list').querySelectorAll('button[data-v]').forEach(b => b.onclick = async () => {
+    const x = list[Number(b.dataset.v)], box = $('ck-img-' + b.dataset.v);
+    if (box.innerHTML) { box.innerHTML = ''; b.textContent = '🧾 ເບິ່ງສະລິບ'; return; }
+    b.disabled = true; b.textContent = 'ກຳລັງໂຫຼດ…';
+    try { const j = await post({ action: 'staff_slip_img', id: x.id }); box.innerHTML = j.img ? '<img src="' + j.img + '" alt="ສະລິບ" style="width:100%;border-radius:10px;border:1px solid var(--line)">' : '<p class="note">ເປີດຮູບບໍ່ໄດ້</p>'; b.textContent = 'ປິດສະລິບ'; }
+    catch (e) { err('ck-err', e.message); b.textContent = '🧾 ເບິ່ງສະລິບ'; }
+    finally { b.disabled = false; }
+  });
+  $('ck-list').querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => {
+    const x = list[Number(b.dataset.k)];
+    if (ckArm !== x.id) { ckArm = x.id; b.textContent = 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນ ' + kip(x.amount); return; }
+    ckArm = ''; b.disabled = true; b.textContent = 'ກຳລັງຢືນຢັນ…';
+    try {
+      await post({ action: 'staff_confirm', id: x.id });
+      b.closest('.ck-item').innerHTML = '<b style="color:#1f7a3a">✓ ຢືນຢັນ ' + esc(x.id) + ' · ' + kip(x.amount) + ' ແລ້ວ</b><br><span class="note">' + esc(x.name) + ' ເຫັນຍອດໃນແອັບແລ້ວ</span>';
+    } catch (e) { b.disabled = false; b.textContent = '✅ ເງິນເຂົ້າແລ້ວ · ຢືນຢັນ'; err('ck-err', e.message); }
+  });
+}
 
 // ---- ກ້ອງ ສະແກນ QR ----
 async function startCam() {
