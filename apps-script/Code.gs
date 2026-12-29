@@ -140,6 +140,8 @@ function doPost(e) {
     if (body.action === 'staff_del_list') return json_(Object.assign({ ok: true }, staffDelList_(body)));
     if (body.action === 'staff_del_do') return json_(Object.assign({ ok: true }, staffDelDo_(body)));
     if (body.action === 'staff_cash') return json_(Object.assign({ ok: true }, staffCash_(body)));
+    if (body.action === 'staff_unpaid') return json_(Object.assign({ ok: true }, staffUnpaid_(body)));
+    if (body.action === 'staff_paid_late') return json_(Object.assign({ ok: true }, staffPaidLate_(body)));
     if (body.action === 'reset_start') return json_(Object.assign({ ok: true }, resetStart_(body)));
     if (body.action === 'reset_status') return json_(Object.assign({ ok: true }, resetStatus_(body)));
     if (body.action === 'reset_finish') return json_(Object.assign({ ok: true }, resetFinish_(body)));
@@ -501,7 +503,9 @@ function slip_(b) {
     const nc = sh.getRange(o.row, COL['ໝາຍເຫດແອັດມິນ']);
     nc.setValue(('⚠️ ແນບສະລິບຫຼັງໝົດເວລາລັອກລາຄາ (' + Utilities.formatDate(now, CFG.TZ, 'dd/MM HH:mm') + ') ກວດເວລາໂອນໃນສະລິບ ' + (nc.getValue() || '')).trim());
   }
-  notify_(o, file.getUrl(), late, Utilities.newBlob(bytes, m[1], o.bill + '.' + ext));
+  const warn = othersWarn_(o.phone, o.bill, o.total);
+  if (warn) { const nc = sh.getRange(o.row, COL['ໝາຍເຫດແອັດມິນ']); nc.setValue(((nc.getValue() || '') + ' ' + warn).trim()); }
+  notify_(o, file.getUrl(), late, Utilities.newBlob(bytes, m[1], o.bill + '.' + ext), warn);
   return publicOrder_(find_(o.bill, b.t));
 }
 
@@ -904,12 +908,12 @@ function folder_() {
   return it.hasNext() ? it.next() : DriveApp.createFolder(CFG.SLIP_FOLDER);
 }
 
-function notify_(o, slipUrl, late, img) {
-  const body = (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາລັອກລາຄາ ກວດເວລາໂອນໃນສະລິບ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ\n\nເລກບິນ: ' + o.bill + '\nລູກຄ້າ: ' + o.name + ' ' + String(o.phone).replace(/^'/, '') +
+function notify_(o, slipUrl, late, img, warn) {
+  const body = (warn ? warn + '\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາລັອກລາຄາ ກວດເວລາໂອນໃນສະລິບ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ\n\nເລກບິນ: ' + o.bill + '\nລູກຄ້າ: ' + o.name + ' ' + String(o.phone).replace(/^'/, '') +
     '\nລາຍການ: ' + o.item + ' x ' + o.qty + (o.appt ? '\nນັດມາຮັບ: ' + o.appt : '') + '\nຍອດໂອນ: ' + Number(o.total).toLocaleString('en-US') + ' ກີບ\nສະລິບ: ' + slipUrl +
     '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + CFG.ORDER_SHEET + '" ເປັນ "' + STATUS.READY + '"';
   // 1) WhatsApp ແອັດມິນ: ສົ່ງຜ່ານບໍລິການພາຍນອກ (CallMeBot) ຈຶ່ງສົ່ງແຕ່ເລກບິນ ບໍ່ສົ່ງຊື່ ເບີ ຍອດເງິນ
-  whatsapp_((late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ: ' + o.bill + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + CFG.ORDER_SHEET + '"');
+  whatsapp_((warn ? '⚠️ ລູກຄ້າມີລາຍການອື່ນຄ້າງ ກວດຍອດໃຫ້ຕົງ\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ: ' + o.bill + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + CFG.ORDER_SHEET + '"');
   // 2) ອີເມວ ມີຮູບສະລິບໃຫຍ່ໃນນັ້ນເລີຍ
   slipMail_({ id: o.bill, name: o.name, phone: o.phone, amount: o.total, item: o.item + ' x ' + o.qty, late: late, url: slipUrl, img: img, body: body,
     todo: 'ຊີດ "' + CFG.ORDER_SHEET + '" → "' + STATUS.READY + '"' });
@@ -1322,10 +1326,12 @@ function saveSlip_(b) {
   const late = saveExpired_(t);
   sh.getRange(t.row, SCOL['ສະຖານະ']).setValue(SSTATUS.DEP_CHECK);
   if (late) { const nc = sh.getRange(t.row, SCOL['ໝາຍເຫດແອັດມິນ']); nc.setValue(('⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ' + SAVE.PAY_MINUTES + ' ນາທີ ກວດເວລາໂອນໃນສະລິບ ' + (nc.getValue() || '')).trim()); }
-  const body = (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ກວດເວລາໂອນ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
+  const warn = othersWarn_(t.phone, t.id, t.amount);
+  if (warn) { const nc = sh.getRange(t.row, SCOL['ໝາຍເຫດແອັດມິນ']); nc.setValue(((nc.getValue() || '') + ' ' + warn).trim()); }
+  const body = (warn ? warn + '\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ກວດເວລາໂອນ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
     '\nຍອດຝາກ: ' + t.amount.toLocaleString('en-US') + ' ກີບ\nສະລິບ: ' + file.getUrl() +
     '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + SAVE.SHEET + '" ເປັນ "' + SSTATUS.DEP_OK + '"';
-  whatsapp_(body.split('\n')[0] + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + SAVE.SHEET + '"');
+  whatsapp_((warn ? '⚠️ ລູກຄ້າມີລາຍການອື່ນຄ້າງ ກວດຍອດໃຫ້ຕົງ\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ: ' + t.id + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + SAVE.SHEET + '"');
   slipMail_({ id: t.id, name: t.name, phone: t.phone, amount: t.amount, item: 'ອອມເປັນເງິນ', late: late, url: file.getUrl(), body: body,
     img: Utilities.newBlob(bytes, m[1], t.id + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2])), todo: 'ຊີດ "' + SAVE.SHEET + '" → "' + SSTATUS.DEP_OK + '"' });
   return savePublic_(saveFind_(b.id, b.t));
@@ -1797,6 +1803,81 @@ function staffCash_(b) {
 
 // ---------- ໃບເສັດຂອງລູກຄ້າ: ຖ່າຍຮູບເກັບໄວ້ໃນແອັບ (ຂາຍ ຫຼື ປ່ຽນຄຳ ບໍ່ຕ້ອງເອົາໃບເສັດມາ) ----------
 const RECEIPT = { SHEET: 'ໃບເສັດລູກຄ້າ', FOLDER: 'ໃບເສັດລູກຄ້າ Litpasong', MAX: 300 };
+// ---------- ກວດເງິນເຂົ້າ (Toby 29/12/2026) ----------
+// ລູກຄ້າໂອນແລ້ວ ແຕ່ບໍ່ແນບສະລິບ: ລາຍການຈະເປັນ "ໝົດເວລາໂອນ" · ໜ້າພະນັກງານສະແດງລາຍການເຫຼົ່ານີ້ 48 ຊມ ລ່າສຸດ ໃຫ້ທຽບກັບເງິນເຂົ້າໃນທະນາຄານ
+// ແລະ ລາຍການອື່ນທີ່ຄ້າງຂອງລູກຄ້າຄົນດຽວກັນ (ເຕືອນຕອນແນບສະລິບ ກັນແນບສະລິບຜິດລາຍການ)
+const UNPAID_HOURS = 48;
+function toDate_(v) {
+  if (v instanceof Date) return v;
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(v || ''));
+  return m ? new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0)) : null;
+}
+function openItems_(p8, hours) {
+  const out = [], since = Date.now() - (hours || UNPAID_HOURS) * 3600000;
+  const test = (...a) => a.some(x => /ທົດສອບ|ບໍ່ແມ່ນລູກຄ້າຈິງ/.test(String(x || '')));
+  const os = orders_(), ol = os.getLastRow();
+  if (ol > 1) os.getRange(2, 1, ol - 1, HEAD.length).getValues().forEach((r, i) => {
+    const g = h => r[COL[h] - 1];
+    const st = String(g('ສະຖານະ')), d = toDate_(g('ເວລາສັ່ງ'));
+    if (![STATUS.WAIT_PAY, STATUS.WAIT_CHECK, STATUS.EXPIRED].includes(st) || !d || d.getTime() < since) return;
+    if (test(g('ຊື່ລູກຄ້າ'), g('ໝາຍເຫດແອັດມິນ'))) return;
+    if (p8 && phone8_(g('ເບີໂທ')) !== p8) return;
+    out.push({ kind: 'bill', id: String(g('ເລກບິນ')), row: i + 2, name: String(g('ຊື່ລູກຄ້າ') || ''), phone: String(g('ເບີໂທ') || '').replace(/^'/, ''),
+      amount: Number(g('ຍອດໂອນ (ກີບ)')) || 0, item: String(g('ລາຍການ') || ''), status: st, slip: !!g('ສະລິບ'),
+      time: Utilities.formatDate(d, CFG.TZ, 'dd/MM HH:mm'), ms: d.getTime() });
+  });
+  saveRows_().forEach(t => {
+    if (t.type !== STYPE.DEP || ![SSTATUS.DEP_WAIT, SSTATUS.DEP_CHECK, SSTATUS.DEP_EXP].includes(t.status) || test(t.name)) return;
+    const d = toDate_(t.time);
+    if (!d || d.getTime() < since) return;
+    if (p8 && phone8_(t.phone) !== p8) return;
+    out.push({ kind: 'save', id: t.id, row: t.row, name: t.name, phone: String(t.phone || ''), amount: t.amount, item: 'ອອມເປັນເງິນ', status: t.status,
+      slip: !!(t.slipAt || t.slipUrl), time: Utilities.formatDate(d, CFG.TZ, 'dd/MM HH:mm'), ms: d.getTime() });
+  });
+  return out.sort((a, b) => b.ms - a.ms);
+}
+// ຂໍ້ຄວາມເຕືອນ ເມື່ອລູກຄ້າຄົນດຽວກັນມີລາຍການອື່ນຄ້າງ
+function othersWarn_(phone, id, amount) {
+  try {
+    const o = openItems_(phone8_(phone), 24).filter(x => x.id !== id);
+    if (!o.length) return '';
+    return '⚠️ ລູກຄ້າຄົນນີ້ມີລາຍການອື່ນຄ້າງ: ' + o.map(x => x.id + ' ' + x.amount.toLocaleString('en-US') + ' ກີບ (' + x.status + ')').join(', ') +
+      ' · ກວດຍອດໃນສະລິບໃຫ້ຕົງ ' + Number(amount).toLocaleString('en-US') + ' ກີບ ຂອງລາຍການນີ້';
+  } catch (e) { return ''; }
+}
+// ໜ້າພະນັກງານ: ລາຍການທີ່ໝົດເວລາໂອນ ແລະ ບໍ່ມີສະລິບ (48 ຊມ)
+function staffUnpaid_(b) {
+  staffAuth_(b.pin);
+  return { list: openItems_('', UNPAID_HOURS).filter(x => x.status === STATUS.EXPIRED && !x.slip).map(x => { delete x.row; return x; }) };
+}
+// ພະນັກງານກວດເຫັນເງິນເຂົ້າໃນທະນາຄານແລ້ວ → ຢືນຢັນ (ບໍ່ຕ້ອງເຂົ້າໄປແກ້ໃນຊີດ)
+function staffPaidLate_(b) {
+  const staff = staffAuth_(b.pin);
+  const id = String(b.id || '').trim().toUpperCase(), ref = text_(b.ref, 60);
+  const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const x = openItems_('', UNPAID_HOURS).find(i => i.id.toUpperCase() === id);
+    if (!x || x.status !== STATUS.EXPIRED) throw new Error('ລາຍການນີ້ຢືນຢັນບໍ່ໄດ້ (ບໍ່ພົບ ຫຼື ສະຖານະປ່ຽນແລ້ວ)');
+    const note = '✅ ເງິນເຂົ້າແທ້ (ລູກຄ້າບໍ່ໄດ້ແນບສະລິບ) ກວດໃນທະນາຄານ ຢືນຢັນໂດຍ ' + staff + ' ' + when + (ref ? ' · ອ້າງອີງ ' + ref : '');
+    if (x.kind === 'bill') {
+      const sh = orders_();
+      sh.getRange(x.row, COL['ສະຖານະ']).setValue(STATUS.READY);
+      stamp_(sh.getRange(x.row, COL['ເວລາຢືນຢັນເງິນ']));
+      const nc = sh.getRange(x.row, COL['ໝາຍເຫດແອັດມິນ']); nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + note);
+    } else {
+      const sh = saveSheet_();
+      sh.getRange(x.row, SCOL['ສະຖານະ']).setValue(SSTATUS.DEP_OK);
+      stamp_(sh.getRange(x.row, SCOL['ເວລາຢືນຢັນ']));
+      const nc = sh.getRange(x.row, SCOL['ໝາຍເຫດແອັດມິນ']); nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + note);
+    }
+    SpreadsheetApp.flush();
+    mailAdmin_('✅ ຢືນຢັນເງິນເຂົ້າ (ບໍ່ມີສະລິບ) ' + x.amount.toLocaleString('en-US') + ' ກີບ · ' + x.name + ' · ' + x.id, note);
+    return { id: x.id, staff: staff };
+  } finally { lock.releaseLock(); }
+}
+
 // ---------- ສະຫຼຸບຍອດທີ່ຮ້ານຕິດລູກຄ້າ (24/12/2026) ----------
 // ຄຳ: ບິນ "ຈ່າຍແລ້ວ ພ້ອມຮັບ" + ແລກຄຳຈາກເງິນອອມ "ລໍຖ້າຮັບຄຳ" · ເງິນ: ຍອດອອມເປັນເງິນຄົງເຫຼືອ (ຢືນຢັນແລ້ວ ລົບ ແລກ/ຖອນ)
 // ບໍ່ນັບລາຍການທົດສອບ (ໝາຍເຫດ ຫຼື ຊື່ມີຄຳວ່າ ທົດສອບ / ບໍ່ແມ່ນລູກຄ້າຈິງ)

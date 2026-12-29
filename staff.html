@@ -97,6 +97,12 @@ dd.big{font-size:20px;color:var(--maroon)}
       <div class="row"><input id="bill" type="text" autocapitalize="characters" placeholder="LPS-20261128-0001" style="flex:2"><button class="btn maroon" id="find-btn" style="flex:1">ຄົ້ນຫາ</button></div>
       <p class="note">ເລກບິນຢູ່ໃຕ້ QR ໃນໃບຈອງຂອງລູກຄ້າ</p>
     </div>
+    <div class="card" id="up-card" hidden style="border:2px solid #d97706">
+      <b style="color:var(--maroon);font-size:18px">🔎 ກວດເງິນເຂົ້າ · ລູກຄ້າບໍ່ໄດ້ແນບສະລິບ</b>
+      <p class="note">ລາຍການ "ໝົດເວລາໂອນ" ທີ່ບໍ່ມີສະລິບ 48 ຊົ່ວໂມງລ່າສຸດ · ທຽບກັບເງິນເຂົ້າໃນ BCEL One (ຊື່ຜູ້ໂອນ ຍອດ ເວລາ) · ຖ້າເງິນເຂົ້າແທ້ ກົດຢືນຢັນ</p>
+      <div id="up-err" class="msg bad" hidden></div>
+      <div id="up-list" style="display:grid;gap:10px"></div>
+    </div>
     <div class="card" id="del-card" hidden style="border:2px solid var(--maroon)">
       <b style="color:var(--maroon);font-size:18px">🗑 ຄຳຂໍລຶບບັນຊີ</b>
       <p class="note">ລູກຄ້າຂໍລຶບບັນຊີໃນແອັບ. ລຶບແລ້ວກູ້ຄືນບໍ່ໄດ້ · ບິນ ແລະ ຍອດເງິນເກັບໄວ້ເປັນຫຼັກຖານ ແຕ່ລຶບຂໍ້ມູນສ່ວນຕົວ ແລະ ຮູບ</p>
@@ -203,7 +209,7 @@ async function post(params) {
   if (!j.ok) throw new Error(j.error || 'ເກີດຂໍ້ຜິດພາດ');
   return j;
 }
-function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') { loadOv(); loadDel(); } }
+function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') { loadOv(); loadDel(); loadUnpaid(); } }
 function err(id, t) { $(id).textContent = t || ''; $(id).hidden = !t; }
 function billFrom(text) { const m = /(LPS|SAV)-\d{8}-\d{4}|LPM-\d{8}-[0-9A-F]{10}/i.exec(String(text || '')); return m ? m[0].toUpperCase() : ''; }
 const kip = n => Number(n || 0).toLocaleString('en-US') + ' ກີບ';
@@ -419,6 +425,32 @@ async function search() {
 }
 $('sq-btn').onclick = search;
 $('sq').onkeydown = e => { if (e.key === 'Enter') search(); };
+
+// ---- ກວດເງິນເຂົ້າ: ລາຍການໝົດເວລາໂອນທີ່ບໍ່ມີສະລິບ (29/12/2026) ----
+let upArm = '';
+async function loadUnpaid() {
+  err('up-err');
+  try {
+    const j = await post({ action: 'staff_unpaid' });
+    $('up-card').hidden = !j.list.length;
+    $('up-list').innerHTML = j.list.map((x, i) => '<div class="up-item" style="background:#fff8ec;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:6px">'
+      + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + esc(x.name || '—') + '</b><span class="note">' + esc(x.time) + '</span></div>'
+      + '<div><b style="font-size:20px;color:var(--maroon)">' + Number(x.amount).toLocaleString('en-US') + ' ກີບ</b> · ' + esc(x.item) + '</div>'
+      + '<div class="note">' + esc(x.id) + ' · ' + esc(x.phone) + '</div>'
+      + '<input data-r="' + i + '" type="text" placeholder="ເລກອ້າງອີງໃນທະນາຄານ (ບໍ່ບັງຄັບ)">'
+      + '<button class="btn maroon" data-u="' + i + '">' + (upArm === x.id ? 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນ' : '✅ ເງິນເຂົ້າແລ້ວ · ຢືນຢັນ') + '</button></div>').join('');
+    $('up-list').querySelectorAll('button[data-u]').forEach(b => b.onclick = async () => {
+      const x = j.list[Number(b.dataset.u)];
+      if (upArm !== x.id) { upArm = x.id; b.textContent = 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນ ' + Number(x.amount).toLocaleString('en-US') + ' ກີບ'; return; }
+      upArm = ''; b.disabled = true; b.textContent = 'ກຳລັງຢືນຢັນ…';
+      const ref = $('up-list').querySelector('input[data-r="' + b.dataset.u + '"]').value.trim();
+      try {
+        await post({ action: 'staff_paid_late', id: x.id, ref });
+        b.closest('.up-item').innerHTML = '<b style="color:#1f7a3a">✓ ຢືນຢັນ ' + esc(x.id) + ' · ' + Number(x.amount).toLocaleString('en-US') + ' ກີບ ແລ້ວ</b>';
+      } catch (e) { b.disabled = false; b.textContent = '✅ ເງິນເຂົ້າແລ້ວ · ຢືນຢັນ'; err('up-err', e.message); }
+    });
+  } catch (e) { $('up-card').hidden = true; }
+}
 
 // ---- ຄຳຂໍລຶບບັນຊີ ----
 async function loadDel() {
