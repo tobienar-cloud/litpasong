@@ -144,6 +144,7 @@ function doPost(e) {
     if (body.action === 'staff_del_do') return json_(Object.assign({ ok: true }, staffDelDo_(body)));
     if (body.action === 'staff_cash') return json_(Object.assign({ ok: true }, staffCash_(body)));
     if (body.action === 'staff_unpaid') return json_(Object.assign({ ok: true }, staffUnpaid_(body)));
+    if (body.action === 'staff_attach_slip') return json_(Object.assign({ ok: true }, staffAttachSlip_(body)));
     if (body.action === 'staff_paid_late') return json_(Object.assign({ ok: true }, staffPaidLate_(body)));
     if (body.action === 'reset_start') return json_(Object.assign({ ok: true }, resetStart_(body)));
     if (body.action === 'reset_status') return json_(Object.assign({ ok: true }, resetStatus_(body)));
@@ -2026,13 +2027,15 @@ function staffHome_(b) {
   const staff = staffAuth_(b.pin);
   const out = { staff: staff };
   const safe = (k, f) => { try { out[k] = f(); } catch (e) { out[k + 'Err'] = String(e.message || e); } };
-  const items = openItems_('', UNPAID_HOURS);
-  safe('checks', () => items.filter(x => x.status === STATUS.WAIT_CHECK && x.slip).map(x => ({ id: x.id, kind: x.kind, name: x.name, phone: x.phone, amount: x.amount, item: x.item,
+  // parts: ໂຫຼດສະເພາະແຖບທີ່ເປີດ (Toby 29/12/2026) · ບໍ່ສົ່ງ = ໂຫຼດທັງໝົດ (ແບບເກົ່າ)
+  const want = k => !Array.isArray(b.parts) || b.parts.indexOf(k) >= 0;
+  const items = (want('checks') || want('unpaid')) ? openItems_('', UNPAID_HOURS) : [];
+  if (want('checks')) safe('checks', () => items.filter(x => x.status === STATUS.WAIT_CHECK && x.slip).map(x => ({ id: x.id, kind: x.kind, name: x.name, phone: x.phone, amount: x.amount, item: x.item,
     time: x.time, slipAt: x.slipAt instanceof Date ? Utilities.formatDate(x.slipAt, CFG.TZ, 'dd/MM HH:mm') : '', check: x.check || '' })));
-  safe('unpaid', () => items.filter(x => x.status === STATUS.EXPIRED && !x.slip).map(x => { delete x.row; delete x.slipUrl; return x; }));
-  safe('resets', () => staffResets_(b).resets);
-  safe('del', () => staffDelList_(b).list);
-  if (b.ov) safe('ov', () => {
+  if (want('unpaid')) safe('unpaid', () => items.filter(x => x.status === STATUS.EXPIRED && !x.slip).map(x => { delete x.row; delete x.slipUrl; return x; }));
+  if (want('resets')) safe('resets', () => staffResets_(b).resets);
+  if (want('del')) safe('del', () => staffDelList_(b).list);
+  if (b.ov && want('ov')) safe('ov', () => {
     const c = CacheService.getScriptCache(), k = 'ov_' + (b.ov === 'all' ? 'all' : 'today');
     const hit = !b.fresh && c.get(k);
     if (hit) return JSON.parse(hit);
@@ -2068,6 +2071,41 @@ function staffConfirm_(b) {
     try { const old = stc.getNote(); stc.setNote((old ? old + '\n' : '') + when + '  ' + STATUS.WAIT_CHECK + ' → ' + to + '  (ໜ້າພະນັກງານ: ' + staff + ')'); } catch (e) {}
     SpreadsheetApp.flush();
     return { id: x.id, staff: staff, amount: x.amount };
+  } finally { lock.releaseLock(); }
+}
+
+// ແນບສະລິບແທນລູກຄ້າ (Toby 29/12/2026): ລູກຄ້າສົ່ງສະລິບທາງ WhatsApp → ພະນັກງານແນບໃນໜ້າພະນັກງານ
+// ເກັບຮູບໃນ Drive, ລິ້ງໃນຖັນ "ສະລິບ", ຮູບນ້ອຍໃນ "ຮູບສະລິບ" · ບໍ່ປ່ຽນສະຖານະ (ຢືນຢັນແຍກ) · ກັນສະລິບຊ້ຳຄືເກົ່າ
+function staffAttachSlip_(b) {
+  const staff = staffAuth_(b.pin);
+  const id = String(b.id || '').trim().toUpperCase();
+  if (!/^(LPS|SAV)-\d{8}-\d{4}$/.test(id)) throw new Error('ເລກລາຍການບໍ່ຖືກ (ເຊັ່ນ SAV-20261229-0006)');
+  const m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(b.image || ''));
+  if (!m) throw new Error('ກະລຸນາເລືອກຮູບສະລິບ');
+  const bytes = Utilities.base64Decode(m[3]);
+  if (bytes.length > CFG.MAX_IMAGE_BYTES) throw new Error('ຮູບໃຫຍ່ເກີນໄປ');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const bill = id.indexOf('LPS') === 0;
+    const sh = bill ? orders_() : saveSheet_(), C = bill ? COL : SCOL;
+    const last = sh.getLastRow();
+    const ids = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0]).toUpperCase()) : [];
+    const i = ids.indexOf(id);
+    if (i < 0) throw new Error('ບໍ່ພົບລາຍການ ' + id);
+    const row = i + 2;
+    if (String(sh.getRange(row, C['ສະລິບ']).getValue())) throw new Error('ລາຍການນີ້ມີສະລິບແລ້ວ');
+    const h = slipHash_(bytes);
+    slipDupCheck_(h, id);
+    const ext = m[2] === 'jpeg' ? 'jpg' : m[2];
+    const file = folder_().createFile(Utilities.newBlob(bytes, m[1], id + '-WhatsApp.' + ext));
+    slipDupSave_(h, id);
+    sh.getRange(row, C['ສະລິບ']).setValue(file.getUrl());
+    slipCell_(sh.getRange(row, C['ຮູບສະລິບ']), b.thumb, id);
+    const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+    const nc = sh.getRange(row, C['ໝາຍເຫດແອັດມິນ']);
+    nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + '📎 ສະລິບຈາກ WhatsApp ແນບໂດຍ ' + staff + ' ' + when);
+    return { id: id, url: file.getUrl(), staff: staff };
   } finally { lock.releaseLock(); }
 }
 

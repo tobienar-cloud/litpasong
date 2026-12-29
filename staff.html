@@ -62,6 +62,12 @@ dd.big{font-size:20px;color:var(--maroon)}
 .check input{width:26px;height:26px;margin:2px 0 0;accent-color:var(--maroon);flex:none}
 .done-box{text-align:center;display:grid;gap:6px;padding:22px 16px;background:var(--good-bg);color:var(--good);border-radius:14px}
 .done-box b{font-size:26px;font-family:var(--display)}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;position:sticky;top:0;z-index:5;background:var(--bg,#fdf7f3);padding:6px 0}
+.tabs button{appearance:none;border:2px solid var(--line);background:#fff;border-radius:12px;padding:6px 2px;font:inherit;font-size:20px;line-height:1.1;cursor:pointer;display:grid;gap:2px;justify-items:center;color:var(--maroon);position:relative}
+.tabs button span{font-size:12px;font-weight:700}
+.tabs button.on{background:var(--maroon);border-color:var(--maroon);color:#fff3d6}
+.tabs button i{position:absolute;top:-6px;right:-4px;background:#d92d20;color:#fff;border-radius:999px;font-style:normal;font-size:12px;font-weight:800;padding:1px 6px}
+.tab[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -82,18 +88,40 @@ dd.big{font-size:20px;color:var(--maroon)}
 
   <!-- ສະແກນ ຫຼື ພິມເລກບິນ -->
   <section id="v-scan" hidden style="display:grid;gap:14px">
-    <div class="card" id="rs-card" hidden>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:19px">🔑 ຄຳຂໍຕັ້ງ PIN ໃໝ່</b><button class="btn line" id="rs-refresh" style="width:auto;padding:6px 12px;font-size:15px">ໂຫຼດໃໝ່</button></div>
-      <p class="note">ອະນຸມັດສະເພາະເມື່ອລູກຄ້າສົ່ງ <b>ລະຫັດດຽວກັນ</b> ມາທາງ WhatsApp <b>ຈາກເບີດຽວກັບບັນຊີ</b>. ຖ້າເບີບໍ່ກົງ ຫ້າມອະນຸມັດ</p>
-      <div id="rs-list" style="display:grid;gap:10px"></div>
-      <div id="rs-err" class="msg bad" hidden></div>
-    </div>
+    <nav id="tabs" class="tabs">
+      <button data-t="money">💳<span>ເງິນເຂົ້າ</span></button>
+      <button data-t="scan">📷<span>ສະແກນ</span></button>
+      <button data-t="sum">📊<span>ສະຫຼຸບ</span></button>
+      <button data-t="pin">🔑<span>PIN</span></button>
+      <button data-t="del">🗑<span>ລຶບບັນຊີ</span></button>
+    </nav>
+    <div class="tab" data-tab="money" style="display:grid;gap:14px">
     <div class="card" id="ck-card" hidden style="border:2px solid #1f7a3a">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="color:var(--maroon);font-size:18px">💳 ລໍຖ້າຢືນຢັນເງິນເຂົ້າ</b><button class="btn line" id="home-refresh" style="width:auto;padding:6px 12px;font-size:15px">ໂຫຼດໃໝ່</button></div>
       <p class="note">ລະບົບອ່ານສະລິບ ແລະ ທຽບກັບລາຍການໃຫ້ແລ້ວ · ເປີດ BCEL One ເບິ່ງວ່າມີເງິນເຂົ້າຍອດນີ້ແທ້ ແລ້ວກົດຢືນຢັນ · ສະລິບປອມເຮັດໃຫ້ຂໍ້ມູນຕົງໄດ້ ຈຶ່ງຕ້ອງເບິ່ງເງິນເຂົ້າທຸກເທື່ອ</p>
       <div id="ck-err" class="msg bad" hidden></div>
       <div id="ck-list" style="display:grid;gap:10px"></div>
     </div>
+    <div class="card" id="up-card" hidden style="border:2px solid #d97706">
+      <b style="color:var(--maroon);font-size:18px">🔎 ກວດເງິນເຂົ້າ · ລູກຄ້າບໍ່ໄດ້ແນບສະລິບ</b>
+      <p class="note">ລາຍການ "ໝົດເວລາໂອນ" ທີ່ບໍ່ມີສະລິບ 48 ຊົ່ວໂມງລ່າສຸດ · ທຽບກັບເງິນເຂົ້າໃນ BCEL One (ຊື່ຜູ້ໂອນ ຍອດ ເວລາ) · ຖ້າເງິນເຂົ້າແທ້ ກົດຢືນຢັນ</p>
+      <div id="up-err" class="msg bad" hidden></div>
+      <div id="up-list" style="display:grid;gap:10px"></div>
+    </div>
+      <p class="note tab-empty" hidden style="text-align:center;padding:18px 0">✓ ບໍ່ມີລາຍການລໍຖ້າກວດເງິນ</p>
+      <details class="card always" id="at-card">
+        <summary style="cursor:pointer;font-weight:800;color:var(--maroon);font-size:17px">📎 ແນບສະລິບແທນລູກຄ້າ (ສະລິບທີ່ສົ່ງມາທາງ WhatsApp)</summary>
+        <div style="display:grid;gap:10px;margin-top:10px">
+          <p class="note">ບັນທຶກຮູບສະລິບຈາກ WhatsApp ລົງໃນໂທລະສັບກ່ອນ ແລ້ວເລືອກຢູ່ນີ້ · ຮູບຈະຂຶ້ນໃນຊີດເປັນຫຼັກຖານ (ບໍ່ປ່ຽນສະຖານະ)</p>
+          <input id="at-id" type="text" autocapitalize="characters" placeholder="ເລກລາຍການ ເຊັ່ນ SAV-20261229-0006">
+          <input id="at-file" type="file" accept="image/*">
+          <img id="at-prev" alt="" hidden style="max-height:240px;object-fit:contain;border-radius:10px;border:1px solid var(--line)">
+          <div id="at-msg" class="msg" hidden></div>
+          <button class="btn maroon" id="at-btn" disabled>📎 ແນບສະລິບ</button>
+        </div>
+      </details>
+    </div>
+    <div class="tab" data-tab="scan" style="display:grid;gap:14px">
     <button class="btn big" id="scan-btn">📷 ສະແກນ QR</button>
     <p class="note" style="text-align:center;margin-top:-6px">ໃບຈອງ (ມອບຄຳ / ຮັບເງິນສົດ) · ບັດສະມາຊິກ (ເພີ່ມແຕ້ມ) · ລາຍການຝາກ SAV (ຮັບເງິນສົດ)</p>
     <div id="cam" hidden><video id="video" playsinline muted></video><div class="frame"></div></div>
@@ -103,24 +131,14 @@ dd.big{font-size:20px;color:var(--maroon)}
       <div class="row"><input id="bill" type="text" autocapitalize="characters" placeholder="LPS-20261128-0001" style="flex:2"><button class="btn maroon" id="find-btn" style="flex:1">ຄົ້ນຫາ</button></div>
       <p class="note">ເລກບິນຢູ່ໃຕ້ QR ໃນໃບຈອງຂອງລູກຄ້າ</p>
     </div>
-    <div class="card" id="up-card" hidden style="border:2px solid #d97706">
-      <b style="color:var(--maroon);font-size:18px">🔎 ກວດເງິນເຂົ້າ · ລູກຄ້າບໍ່ໄດ້ແນບສະລິບ</b>
-      <p class="note">ລາຍການ "ໝົດເວລາໂອນ" ທີ່ບໍ່ມີສະລິບ 48 ຊົ່ວໂມງລ່າສຸດ · ທຽບກັບເງິນເຂົ້າໃນ BCEL One (ຊື່ຜູ້ໂອນ ຍອດ ເວລາ) · ຖ້າເງິນເຂົ້າແທ້ ກົດຢືນຢັນ</p>
-      <div id="up-err" class="msg bad" hidden></div>
-      <div id="up-list" style="display:grid;gap:10px"></div>
-    </div>
-    <div class="card" id="del-card" hidden style="border:2px solid var(--maroon)">
-      <b style="color:var(--maroon);font-size:18px">🗑 ຄຳຂໍລຶບບັນຊີ</b>
-      <p class="note">ລູກຄ້າຂໍລຶບບັນຊີໃນແອັບ. ລຶບແລ້ວກູ້ຄືນບໍ່ໄດ້ · ບິນ ແລະ ຍອດເງິນເກັບໄວ້ເປັນຫຼັກຖານ ແຕ່ລຶບຂໍ້ມູນສ່ວນຕົວ ແລະ ຮູບ</p>
-      <div id="del-err" class="msg bad" hidden></div>
-      <div id="del-list" style="display:grid;gap:10px"></div>
-    </div>
     <div class="card">
       <label for="sq">ຄົ້ນຫາລູກຄ້າ (ເບີໂທ ຫຼື 4 ໂຕທ້າຍ)</label>
       <div class="row"><input id="sq" type="text" inputmode="numeric" placeholder="ເຊັ່ນ 7526" style="flex:2"><button class="btn maroon" id="sq-btn" style="flex:1">ຄົ້ນຫາ</button></div>
       <div id="sq-err" class="msg bad" hidden></div>
       <div id="sq-list" style="display:grid;gap:8px"></div>
     </div>
+    </div>
+    <div class="tab" data-tab="sum" style="display:grid;gap:14px">
     <div class="card" id="owe-card" hidden style="border:2px solid #c9962b">
       <b style="color:var(--maroon);font-size:18px">📒 ຍອດທີ່ຮ້ານຕິດລູກຄ້າ (ຕອນນີ້)</b>
       <div id="owe-stats" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px"></div>
@@ -131,6 +149,25 @@ dd.big{font-size:20px;color:var(--maroon)}
       <div id="ov-stats" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px"></div>
       <div id="ov-err" class="msg bad" hidden></div>
       <div id="ov-list" style="display:grid;gap:6px"></div>
+    </div>
+    </div>
+    <div class="tab" data-tab="pin" style="display:grid;gap:14px">
+    <div class="card" id="rs-card" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:19px">🔑 ຄຳຂໍຕັ້ງ PIN ໃໝ່</b><button class="btn line" id="rs-refresh" style="width:auto;padding:6px 12px;font-size:15px">ໂຫຼດໃໝ່</button></div>
+      <p class="note">ອະນຸມັດສະເພາະເມື່ອລູກຄ້າສົ່ງ <b>ລະຫັດດຽວກັນ</b> ມາທາງ WhatsApp <b>ຈາກເບີດຽວກັບບັນຊີ</b>. ຖ້າເບີບໍ່ກົງ ຫ້າມອະນຸມັດ</p>
+      <div id="rs-list" style="display:grid;gap:10px"></div>
+      <div id="rs-err" class="msg bad" hidden></div>
+    </div>
+      <p class="note tab-empty" hidden style="text-align:center;padding:18px 0">✓ ບໍ່ມີຄຳຂໍຕັ້ງ PIN ໃໝ່</p>
+    </div>
+    <div class="tab" data-tab="del" style="display:grid;gap:14px">
+    <div class="card" id="del-card" hidden style="border:2px solid var(--maroon)">
+      <b style="color:var(--maroon);font-size:18px">🗑 ຄຳຂໍລຶບບັນຊີ</b>
+      <p class="note">ລູກຄ້າຂໍລຶບບັນຊີໃນແອັບ. ລຶບແລ້ວກູ້ຄືນບໍ່ໄດ້ · ບິນ ແລະ ຍອດເງິນເກັບໄວ້ເປັນຫຼັກຖານ ແຕ່ລຶບຂໍ້ມູນສ່ວນຕົວ ແລະ ຮູບ</p>
+      <div id="del-err" class="msg bad" hidden></div>
+      <div id="del-list" style="display:grid;gap:10px"></div>
+    </div>
+      <p class="note tab-empty" hidden style="text-align:center;padding:18px 0">✓ ບໍ່ມີຄຳຂໍລຶບບັນຊີ</p>
     </div>
     <div id="scan-err" class="msg bad" hidden></div>
   </section>
@@ -224,7 +261,7 @@ async function post(params, quiet) {
     return j;
   } finally { if (!quiet) { BUSY = Math.max(0, BUSY - 1); busyBar.hidden = !BUSY; } }
 }
-function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') loadHome(); }
+function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') setTab(TAB); }
 function err(id, t) { $(id).textContent = t || ''; $(id).hidden = !t; }
 function billFrom(text) { const m = /(LPS|SAV)-\d{8}-\d{4}|LPM-\d{8}-[0-9A-F]{10}/i.exec(String(text || '')); return m ? m[0].toUpperCase() : ''; }
 const kip = n => Number(n || 0).toLocaleString('en-US') + ' ກີບ';
@@ -455,7 +492,9 @@ function renderUnpaid(list) {
       + '<div><b style="font-size:20px;color:var(--maroon)">' + Number(x.amount).toLocaleString('en-US') + ' ກີບ</b> · ' + esc(x.item) + '</div>'
       + '<div class="note">' + esc(x.id) + ' · ' + esc(x.phone) + '</div>'
       + '<input data-r="' + i + '" type="text" placeholder="ເລກອ້າງອີງໃນທະນາຄານ (ບໍ່ບັງຄັບ)">'
+      + '<button class="btn line" data-a="' + esc(x.id) + '" style="padding:8px">📎 ມີສະລິບຈາກ WhatsApp · ແນບ</button>'
       + '<button class="btn maroon" data-u="' + i + '">' + (upArm === x.id ? 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນ' : '✅ ເງິນເຂົ້າແລ້ວ · ຢືນຢັນ') + '</button></div>').join('');
+    $('up-list').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => { $('at-card').open = true; $('at-id').value = b.dataset.a; $('at-card').scrollIntoView({ behavior: 'smooth' }); $('at-file').click(); });
     $('up-list').querySelectorAll('button[data-u]').forEach(b => b.onclick = async () => {
       const x = j.list[Number(b.dataset.u)];
       if (upArm !== x.id) { upArm = x.id; b.textContent = 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນ ' + Number(x.amount).toLocaleString('en-US') + ' ກີບ'; return; }
@@ -494,7 +533,7 @@ function renderDel(list) {
   } catch (e) { $('del-card').hidden = true; }
 }
 
-const again = () => { history.replaceState(null, '', location.pathname); $('bill').value = ''; show('v-scan'); startCam(); };
+const again = () => { history.replaceState(null, '', location.pathname); $('bill').value = ''; TAB = 'scan'; show('v-scan'); startCam(); };
 $('next-btn').onclick = () => { history.replaceState(null, '', location.pathname); $('bill').value=''; show('v-scan'); };
 $('done-next').onclick = again;
 
@@ -523,27 +562,49 @@ async function approveReset(rid) {
 }
 $('rs-refresh').onclick = () => loadHome(true);
 $('home-refresh').onclick = () => loadHome(true);
-// ໂຫຼດໜ້າຫຼັກເທື່ອດຽວ (ເມື່ອກ່ອນ 4 ຄຳຂໍພ້ອມກັນ) · ບໍ່ໂຫຼດຊ້ຳຖ້າຫາກໍໂຫຼດ < 15 ວິນາທີ · ອັບເດດເອງທຸກ 30 ວິນາທີ ເມື່ອເປີດໜ້ານີ້ຢູ່
-let homeAt = 0, homeBusy = false, homeAgain = false;
+// ແຍກແຖບ (Toby 29/12/2026): ໂຫຼດສະເພາະແຖບທີ່ເປີດ · ແຖບ ສະແກນ ບໍ່ໂຫຼດຫຍັງເລີຍ · ບໍ່ໂຫຼດຊ້ຳຖ້າຫາກໍໂຫຼດ < 15 ວິນາທີ
+const TAB_PARTS = { money: ['checks', 'unpaid'], scan: [], sum: ['ov'], pin: ['resets'], del: ['del'] };
+let TAB = store.get('lps_staff_tab') || 'money';
+if (!TAB_PARTS[TAB]) TAB = 'money';
+const tabAt = {};
+let homeBusy = false, homeAgain = false;
+function setTab(t) {
+  TAB = TAB_PARTS[t] ? t : 'money'; store.set('lps_staff_tab', TAB);
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === TAB));
+  document.querySelectorAll('.tab').forEach(d => d.hidden = d.dataset.tab !== TAB);
+  if (TAB !== 'scan' && stream) stopCam();
+  err('scan-err');
+  loadHome();
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
+document.querySelectorAll('.tab-empty').forEach(p => { p.insertAdjacentHTML('beforeend', '<br><button class="btn line" style="width:auto;padding:6px 16px;margin-top:10px;font-size:15px">ໂຫຼດໃໝ່</button>'); p.querySelector('button').onclick = () => loadHome(true); });
+function tabEmpty() {
+  const d = document.querySelector('.tab[data-tab="' + TAB + '"]'), p = d && d.querySelector('.tab-empty');
+  if (p) p.hidden = [...d.querySelectorAll(':scope > .card:not(.always)')].some(c => !c.hidden);
+}
 async function loadHome(force, quiet) {
   if (!PIN) return;
+  const tab = TAB, parts = TAB_PARTS[tab];
+  if (!parts.length) return;
   if (homeBusy) { if (force) homeAgain = true; return; }
-  if (!force && Date.now() - homeAt < 15000) return;
+  if (!force && Date.now() - (tabAt[tab] || 0) < 15000) return;
   homeBusy = true;
   try {
-    const j = await post({ action: 'staff_home', ov: OV_SCOPE, fresh: !!force }, quiet);
-    homeAt = Date.now();
-    err('rs-err'); renderResets(j.resets || []);
-    renderChecks(j.checks || [], j.checksErr);
-    renderUnpaid(j.unpaid || []);
-    renderDel(j.del || []);
-    renderOv(j.ov, j.ovErr);
+    const j = await post({ action: 'staff_home', parts: parts, ov: tab === 'sum' ? OV_SCOPE : '', fresh: !!force }, quiet);
+    tabAt[tab] = Date.now();
+    if ('resets' in j) { err('rs-err'); renderResets(j.resets || []); }
+    if ('checks' in j || 'checksErr' in j) renderChecks(j.checks || [], j.checksErr);
+    if ('unpaid' in j) renderUnpaid(j.unpaid || []);
+    if ('del' in j) renderDel(j.del || []);
+    if ('ov' in j || 'ovErr' in j) renderOv(j.ov, j.ovErr);
+    tabEmpty();
   } catch (e) { err('scan-err', 'ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ: ' + e.message); }
   finally { homeBusy = false; if (homeAgain) { homeAgain = false; loadHome(true); } }
 }
 function watchResets() {
   clearInterval(rsTimer);
-  rsTimer = setInterval(() => { if (!$('v-scan').hidden && document.visibilityState === 'visible' && !BUSY) loadHome(true, true); }, 30000);
+  // ອັບເດດເອງທຸກ 30 ວິນາທີ ສະເພາະແຖບ ເງິນເຂົ້າ ແລະ PIN
+  rsTimer = setInterval(() => { if (!$('v-scan').hidden && (TAB === 'money' || TAB === 'pin') && document.visibilityState === 'visible' && !BUSY) loadHome(true, true); }, 30000);
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && PIN && !$('v-scan').hidden) loadHome(); });
 
@@ -620,6 +681,39 @@ window.addEventListener('hashchange', () => { const b = billFrom(location.hash);
 
 const saved = store.get('lps_staff_pin');
 if (saved) { $('pin').value = saved; login(saved, true); } else show('v-login');
+
+// ---- ແນບສະລິບແທນລູກຄ້າ (29/12/2026) ----
+function shrink(file, max, q) {
+  return new Promise((ok, no) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', q)); };
+    img.onerror = () => { URL.revokeObjectURL(url); no(new Error('ເປີດຮູບບໍ່ໄດ້')); };
+    img.src = url;
+  });
+}
+let AT_IMG = '', AT_THUMB = '';
+function atMsg(t, good) { const m = $('at-msg'); m.textContent = t || ''; m.hidden = !t; m.className = 'msg ' + (good ? 'good' : 'bad'); }
+function atReady() { $('at-btn').disabled = !(AT_IMG && billFrom($('at-id').value)); }
+$('at-id').oninput = atReady;
+$('at-file').onchange = async () => {
+  atMsg(); AT_IMG = AT_THUMB = ''; $('at-prev').hidden = true;
+  const f = $('at-file').files[0]; if (!f) return atReady();
+  try { AT_IMG = await shrink(f, 1600, 0.85); AT_THUMB = await shrink(f, 360, 0.7); $('at-prev').src = AT_IMG; $('at-prev').hidden = false; }
+  catch (e) { atMsg(e.message); }
+  atReady();
+};
+$('at-btn').onclick = async () => {
+  const id = billFrom($('at-id').value); if (!id || !AT_IMG) return;
+  $('at-btn').disabled = true; $('at-btn').textContent = 'ກຳລັງແນບ…'; atMsg();
+  try {
+    await post({ action: 'staff_attach_slip', id, image: AT_IMG, thumb: AT_THUMB });
+    atMsg('✓ ແນບສະລິບໃຫ້ ' + id + ' ແລ້ວ · ຮູບຂຶ້ນໃນຊີດແລ້ວ', true);
+    AT_IMG = AT_THUMB = ''; $('at-file').value = ''; $('at-prev').hidden = true; $('at-id').value = '';
+  } catch (e) { atMsg(e.message); }
+  $('at-btn').textContent = '📎 ແນບສະລິບ'; atReady();
+};
 </script>
 </body>
 </html>
