@@ -1129,7 +1129,8 @@ function slipCell_(range, thumb, title) {
   try {
     if (!/^data:image\/(jpeg|png|webp);base64,/.test(String(thumb || '')) || String(thumb).length > 400000) return;
     range.setValue(SpreadsheetApp.newCellImage().setSourceUrl(String(thumb)).setAltTextTitle(title || 'ສະລິບ').build());
-    range.getSheet().setRowHeight(range.getRow(), 90);
+    range.getSheet().setRowHeight(range.getRow(), 240); // ຮູບສະລິບໃຫຍ່ຂຶ້ນ ເຫັນຊັດ (Toby 30/12/2026, ເດີມ 90)
+    if (range.getSheet().getColumnWidth(range.getColumn()) < 170) range.getSheet().setColumnWidth(range.getColumn(), 170);
   } catch (e) { console.warn('slipCell_: ' + e); }
 }
 
