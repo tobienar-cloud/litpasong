@@ -2356,9 +2356,11 @@ function profile_(b) {
 // ທຸກມື້ເວລາ 23:00 ຈະເກັບໄຟລ໌ຊີດນີ້ເປັນໄຟລ໌ Excel (.xlsx) ໄວ້ໃນໂຟນເດີ "ສຳຮອງຂໍ້ມູນ Litpasong" ໃນ Drive
 // ເປັນ .xlsx (ບໍ່ແມ່ນ Google Sheet) ເພື່ອບໍ່ໃຫ້ສັບສົນກັບຊີດຕົວຈິງ ແລະ ບໍ່ມີ Apps Script ຕິດມາ (Toby 27/11/2026)
 // ເກັບໄວ້ແຕ່ 2 ໄຟລ໌ລ່າສຸດ (ມື້ນີ້ ແລະ ມື້ວານ) ໄຟລ໌ເກົ່າກວ່ານັ້ນຍ້າຍໄປຖັງຂີ້ເຫຍື້ອ ບໍ່ໃຫ້ລົກ (Toby 1/12/2026)
+// ປ່ຽນ 30/12/2026 (Toby ຂໍເປີດສຳຮອງຄືນ): ເກັບ 14 ມື້ລ່າສຸດ + ໄຟລ໌ວັນທີ 1 ຂອງທຸກເດືອນ 12 ເດືອນ (ລວມບໍ່ເກີນ ~26 ໄຟລ໌)
+// ຖ້າຄືນໃດສຳຮອງບໍ່ສຳເລັດ ສົ່ງອີເມວເຕືອນແອັດມິນ
 // ກູ້ຂໍ້ມູນ: ເປີດໄຟລ໌ສຳຮອງຂອງມື້ທີ່ຕ້ອງການ ແລ້ວກັອບປີ້ແຖວທີ່ຕ້ອງການກັບມາ
 // =====================================================================
-const BACKUP = { FOLDER: 'ສຳຮອງຂໍ້ມູນ Litpasong', KEEP: 2, HOUR: 23 };
+const BACKUP = { FOLDER: 'ສຳຮອງຂໍ້ມູນ Litpasong', KEEP_DAYS: 14, KEEP_MONTHS: 12, HOUR: 23 };
 
 function installBackup() {
   ScriptApp.getProjectTriggers()
@@ -2401,20 +2403,38 @@ function xlsxBlob_(id, name) {
 }
 
 function dailyBackup() {
-  const ss = SpreadsheetApp.getActive();
-  const it = DriveApp.getFoldersByName(BACKUP.FOLDER);
-  const folder = it.hasNext() ? it.next() : DriveApp.createFolder(BACKUP.FOLDER);
-  const name = 'ສຳຮອງ ' + ss.getName() + ' ' + Utilities.formatDate(new Date(), CFG.TZ, 'yyyy-MM-dd HHmm');
-  folder.createFile(xlsxBlob_(ss.getId(), name));
-  const files = folder.getFiles(), list = [];
-  while (files.hasNext()) {
-    const f = files.next();
-    if (f.getName().indexOf('ສຳຮອງ ') === 0) list.push(f);
+  try {
+    const ss = SpreadsheetApp.getActive();
+    // ບໍ່ເອົາໂຟນເດີທີ່ຢູ່ໃນຖັງຂີ້ເຫຍື້ອ (stopDriveBackup ເຄີຍຍ້າຍໄປ 1/12/2026)
+    const it = DriveApp.searchFolders("title = '" + BACKUP.FOLDER + "' and trashed = false");
+    const folder = it.hasNext() ? it.next() : DriveApp.createFolder(BACKUP.FOLDER);
+    const name = 'ສຳຮອງ ' + ss.getName() + ' ' + Utilities.formatDate(new Date(), CFG.TZ, 'yyyy-MM-dd HHmm');
+    folder.createFile(xlsxBlob_(ss.getId(), name));
+    backupPrune_(folder);
+    return name;
+  } catch (e) {
+    mailAdmin_('⚠️ ສຳຮອງຂໍ້ມູນ Litpasong ບໍ່ສຳເລັດ', 'ສຳຮອງຂໍ້ມູນອັດຕະໂນມັດບໍ່ສຳເລັດ: ' + e + '\n\nເປີດ Apps Script ເລືອກ dailyBackup ແລ້ວກົດ Run ລອງໃໝ່ ຫຼື ແຈ້ງ Claude');
+    throw e;
   }
-  // ລຽງໃໝ່ສຸດກ່ອນ ເກັບໄວ້ BACKUP.KEEP ໄຟລ໌ ທີ່ເຫຼືອຍ້າຍໄປຖັງຂີ້ເຫຍື້ອ (ກູ້ຄືນໄດ້ອີກ 30 ມື້ໃນ Drive)
-  list.sort((x, y) => y.getDateCreated().getTime() - x.getDateCreated().getTime());
-  list.slice(BACKUP.KEEP).forEach(f => { try { f.setTrashed(true); } catch (e) {} });
-  return name;
+}
+
+// ເກັບ: ໄຟລ໌ລ່າສຸດຂອງແຕ່ລະມື້ ພາຍໃນ 14 ມື້ + ໄຟລ໌ວັນທີ 1 ຂອງເດືອນ ພາຍໃນ 12 ເດືອນ · ທີ່ເຫຼືອຍ້າຍໄປຖັງຂີ້ເຫຍື້ອ (ກູ້ຄືນໄດ້ 30 ມື້)
+function backupPrune_(folder) {
+  const todayKey = Utilities.formatDate(new Date(), CFG.TZ, 'yyyy-MM-dd');
+  const today = new Date(todayKey + 'T00:00:00');
+  const files = folder.getFiles(), byDay = {};
+  while (files.hasNext()) {
+    const f = files.next(), m = /(\d{4})-(\d{2})-(\d{2}) \d{4}(\.xlsx)?$/.exec(f.getName());
+    if (f.getName().indexOf('ສຳຮອງ ') !== 0 || !m) continue; // ໄຟລ໌ອື່ນ ບໍ່ແຕະ
+    const k = m[1] + '-' + m[2] + '-' + m[3];
+    (byDay[k] = byDay[k] || []).push(f);
+  }
+  Object.keys(byDay).forEach(k => {
+    const list = byDay[k].sort((x, y) => y.getDateCreated().getTime() - x.getDateCreated().getTime());
+    const age = Math.round((today - new Date(k + 'T00:00:00')) / 86400000);
+    const keepDay = age <= BACKUP.KEEP_DAYS || (k.slice(8) === '01' && age <= BACKUP.KEEP_MONTHS * 31);
+    list.slice(keepDay ? 1 : 0).forEach(f => { try { f.setTrashed(true); } catch (e) {} });
+  });
 }
 
 
@@ -2458,3 +2478,4 @@ function switchGate_() {
   const v = sh.getRange('B2:B3').getDisplayValues();
   if (String(v[0][0]).trim() === SWITCH.CLOSED) throw new Error(String(v[1][0]).trim() || SWITCH.MSG);
 }
+
