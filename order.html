@@ -127,6 +127,17 @@ input[type=text],input[type=tel],input[type=password],input[type=date],input[typ
     <div class="row" style="justify-content:center"><a class="btn gold" href="./">ເບິ່ງລາຄາຄຳມື້ນີ້</a></div>
   </section>
 
+  <section class="card" id="v-pin" hidden>
+    <h2>🔒 ໃສ່ PIN ເພື່ອເບິ່ງໃບຈອງ</h2>
+    <p class="note" id="pin-hint">ໃຊ້ PIN 6 ໂຕດຽວກັບທີ່ຕັ້ງຕອນສັ່ງຊື້ ຫຼື ເຂົ້າສູ່ລະບົບ</p>
+    <form id="pin-form" style="display:grid;gap:12px;margin-top:10px">
+      <input id="pin-in" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="PIN 6 ໂຕ" style="font-size:22px;letter-spacing:6px;text-align:center">
+      <div id="pin-err" class="err" hidden></div>
+      <button class="btn gold" id="pin-go" type="submit">ເປີດໃບຈອງ</button>
+    </form>
+    <p class="note" style="margin-top:10px">ລືມ PIN? ທັກແອັດມິນ WhatsApp 020 9717 0747 · ໃບຈອງມີຂໍ້ມູນສ່ວນຕົວ ຈຶ່ງຕ້ອງໃສ່ PIN ທຸກເທື່ອທີ່ເປີດຈາກລິ້ງ</p>
+  </section>
+
   <section class="card" id="v-loading"><p class="note">ກຳລັງໂຫຼດລາຄາລ່າສຸດ…</p></section>
 
   <!-- Step 1 -->
@@ -304,7 +315,7 @@ const fmtG = g => (Math.round(g * 1000) / 1000) + ' ກຣາມ';
 let ITEMS = [], RULES = {payMinutes: 15, pickupMonths: 3, maxGrams: 75}, sel = null, qty = 1, ORDER = null, TOKEN = '', timerId = 0, slipData = '';
 
 function show(view, step) {
-  ['v-closed','v-off','v-loading','v-choose','v-pay','v-receipt'].forEach(v => $(v).hidden = v !== view);
+  ['v-closed','v-off','v-pin','v-loading','v-choose','v-pay','v-receipt'].forEach(v => $(v).hidden = v !== view);
   [1,2,3].forEach(i => $('st' + i).classList.toggle('on', i === step));
 }
 function err(id, msg) { $(id).textContent = msg || ''; $(id).hidden = !msg; }
@@ -314,7 +325,7 @@ async function api(method, params) {
   if (method === 'GET') res = await fetch(SCRIPT_URL + '?' + new URLSearchParams(params), {cache: 'no-store'});
   else res = await fetch(SCRIPT_URL, {method: 'POST', body: JSON.stringify(params)});
   const j = await res.json();
-  if (!j.ok) throw new Error(j.error || 'ເກີດຂໍ້ຜິດພາດ');
+  if (!j.ok) { const e = new Error(j.error || 'ເກີດຂໍ້ຜິດພາດ'); e.needPin = !!j.needPin; e.last4 = j.last4 || ''; throw e; }
   return j;
 }
 
@@ -414,7 +425,7 @@ $('v-choose').addEventListener('submit', async e => {
   $('go1').disabled = true; $('go1').textContent = 'ກຳລັງລັອກລາຄາ…';
   try {
     const j = await api('POST', {action: 'create', item: sel.id, qty, name, first, last, dob, village, district, province, photo: photoData, phone, pin, pickDate: $('f-date').value, pickTime: $('f-time').value});
-    ORDER = j.order; TOKEN = j.order.t;
+    ORDER = j.order; TOKEN = j.order.t; PIN = pin;
     ME.keep({phone, pin, name}); ME.merge({name, first, last, dob, village, district, province});
   } catch (ex) { err('err1', ex.message); }
   $('go1').disabled = false; $('go1').textContent = 'ລັອກລາຄາ ແລະ ໄປໂອນເງິນ';
@@ -517,7 +528,7 @@ $('f-slip').addEventListener('change', () => {
 });
 $('go2').addEventListener('click', async () => {
   err('err2'); $('go2').disabled = true; $('go2').textContent = 'ກຳລັງສົ່ງ…';
-  try { const j = await api('POST', {action: 'slip', bill: ORDER.bill, t: TOKEN, image: slipData}); ORDER = j.order; clearInterval(timerId); receiptView(); }
+  try { const j = await api('POST', {action: 'slip', bill: ORDER.bill, t: TOKEN, pin: PIN, image: slipData}); ORDER = j.order; clearInterval(timerId); receiptView(); }
   catch (ex) { err('err2', ex.message + ' · ຖ້າໂອນເງິນແລ້ວ ກົດປຸ່ມ WhatsApp ຂ້າງລຸ່ມ ເພື່ອສົ່ງສະລິບໃຫ້ແອັດມິນ'); $('wa-help').classList.add('hot'); $('go2').disabled = false; }
   $('go2').textContent = 'ສົ່ງສະລິບ';
 });
@@ -528,7 +539,7 @@ $('a-save').addEventListener('click', async () => {
   if (!d || d < $('a-date').min || d > $('a-date').max) return err('err3', 'ກະລຸນາເລືອກມື້ (ມື້ນີ້ ຫາ 30 ມື້)');
   if (!t) return err('err3', 'ກະລຸນາເລືອກເວລາ');
   $('a-save').disabled = true; $('a-save').textContent = 'ກຳລັງບັນທຶກ…';
-  try { const j = await api('POST', {action: 'appt', bill: ORDER.bill, t: TOKEN, pickDate: d, pickTime: t}); ORDER = j.order; receiptView(); $('a-date').value = ''; $('a-time').value = ''; }
+  try { const j = await api('POST', {action: 'appt', bill: ORDER.bill, t: TOKEN, pin: PIN, pickDate: d, pickTime: t}); ORDER = j.order; receiptView(); $('a-date').value = ''; $('a-time').value = ''; }
   catch (ex) { err('err3', ex.message); }
   $('a-save').disabled = false; $('a-save').textContent = 'ບັນທຶກມື້ມາຮັບ';
 });
@@ -559,14 +570,29 @@ $('r-copy').addEventListener('click', () => {
 $('copy-acct').addEventListener('click', () => { const b = $('copy-acct'); navigator.clipboard.writeText('020120001117122001').then(() => { b.textContent = 'ກັອບປີ້ແລ້ວ'; setTimeout(() => b.textContent = 'ກັອບປີ້', 1500); }).catch(() => {}); });
 $('r-refresh').addEventListener('click', () => loadOrder(ORDER.bill, TOKEN));
 
+// ໃບຈອງຕ້ອງໃສ່ PIN (30/12/2026): ລິ້ງຢ່າງດຽວເປີດບໍ່ໄດ້ · PIN ບໍ່ຢູ່ໃນ URL
+let PIN = '';
 async function loadOrder(bill, t) {
   show('v-loading', 3);
+  const me = ME.get();
+  const typed = !!PIN, pin = PIN || (me && me.pin) || '';
   try {
-    const j = await api('GET', {action: 'order', bill, t});
-    ORDER = j.order; TOKEN = t;
+    let j;
+    try { j = await api('POST', {action: 'order_view', bill, t, pin}); }
+    catch (ex) { if (/unknown action/.test(ex.message)) j = await api('GET', {action: 'order', bill, t}); else throw ex; }
+    ORDER = j.order; TOKEN = t; if (pin) PIN = pin;
     const lateOk = ORDER.status === 'ໝົດເວລາໂອນ' && ORDER.dueMs && Date.now() < ORDER.dueMs + 24 * 3600000;
     if (ORDER.status === 'ລໍຖ້າໂອນເງິນ' || lateOk) payView(); else receiptView();
-  } catch (ex) { show('v-closed', 1); $('v-closed').querySelector('h2').textContent = ex.message; }
+  } catch (ex) {
+    if (ex.needPin) return pinView(bill, t, ex.last4, typed ? ex.message : '');
+    show('v-closed', 1); $('v-closed').querySelector('h2').textContent = ex.message;
+  }
+}
+function pinView(bill, t, last4, msg) {
+  $('pin-hint').textContent = 'ໃຊ້ PIN 6 ໂຕດຽວກັບທີ່ຕັ້ງຕອນສັ່ງຊື້ ຫຼື ເຂົ້າສູ່ລະບົບ' + (last4 ? ' (ເບີລົງທ້າຍ ' + last4 + ')' : '');
+  err('pin-err', msg); $('pin-in').value = ''; PIN = '';
+  show('v-pin', 3); setTimeout(() => $('pin-in').focus(), 50);
+  $('pin-form').onsubmit = ev => { ev.preventDefault(); const v = $('pin-in').value.trim(); if (!/^\d{6}$/.test(v)) return err('pin-err', 'PIN ຕ້ອງເປັນຕົວເລກ 6 ໂຕ'); PIN = v; loadOrder(bill, t); };
 }
 
 // ຂໍ້ຄວາມທີ່ Toby ເລືອກ (ແບບ 1, 27/11/2026): ກ່ອນ 10:00 ໃຫ້ລໍຖ້າລາຄາມື້ນີ້ອອກ, ຫຼັງ 15:30 ປິດຮັບແລ້ວ

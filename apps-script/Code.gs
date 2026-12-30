@@ -99,15 +99,16 @@ function doGet(e) {
     if (p.action !== 'items' && p.action !== 'hit') switchGate_();
     expireSweep_();
     if (p.action === 'items') return json_({ ok: true, items: items_(), rules: rules_(), buy: buy_(), stamp: priceStamp_() });
-    if (p.action === 'order') return json_({ ok: true, order: publicOrder_(find_(p.bill, p.t)) });
+    // ໃບຈອງຕ້ອງໃສ່ PIN (30/12/2026): GET ບໍ່ຮັບ PIN (ບໍ່ໃຫ້ PIN ຢູ່ໃນ URL) → ໃຊ້ POST order_view
+    if (p.action === 'order') { const o = find_(p.bill, p.t); return json_({ ok: false, needPin: true, last4: last4_(o.phone), error: 'ກະລຸນາໃສ່ PIN ເພື່ອເບິ່ງໃບຈອງ' }); }
     if (/^save_/.test(String(p.action || '')) && !CFG.SAVINGS_OPEN) return json_({ ok: false, error: SAVINGS_CLOSED });
     if (p.action === 'save_info') { const r = saveRef_(); return json_(Object.assign({ ok: true, cap: r.cap, perGram: r.perGram, priceAt: r.at, feePct: SAVE.FEE_PCT, feeMin: SAVE.FEE_MIN }, sellHours_())); }
-    if (p.action === 'save_tx') return json_({ ok: true, tx: savePublic_(saveFind_(p.id, p.t)) });
+    if (p.action === 'save_tx') { const t = saveFind_(p.id, p.t); return json_({ ok: false, needPin: true, last4: last4_(t.phone), error: 'ກະລຸນາໃສ່ PIN' }); }
     if (p.action === 'hit') return json_(Object.assign({ ok: true }, hit_(p.add === '1', p.dev)));
     if (p.action === 'inst') return json_(Object.assign({ ok: true }, inst_(p.id, p.dev)));
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
-    return json_({ ok: false, error: String(err.message || err) });
+    return json_({ ok: false, error: String(err.message || err), needPin: !!err.needPin, last4: err.last4 || '' });
   }
 }
 
@@ -121,8 +122,10 @@ function doPost(e) {
     if (body.action === 'staff_confirm') return json_(Object.assign({ ok: true }, staffConfirm_(body)));
     if (body.action === 'staff_slip_img') return json_(Object.assign({ ok: true }, staffSlipImg_(body)));
     if (body.action === 'create') return json_({ ok: true, order: create_(body) });
-    if (body.action === 'appt') return json_({ ok: true, order: setAppt_(body) });
-    if (body.action === 'slip') return json_({ ok: true, order: slip_(body) });
+    if (body.action === 'order_view') { const o = find_(body.bill, body.t); viewPin_('o' + o.bill, o.phone, o.pin, body.pin); return json_({ ok: true, order: publicOrder_(o) }); }
+    if (body.action === 'save_view') { const t = saveFind_(body.id, body.t); viewPin_('s' + t.id, t.phone, t.pin, body.pin); return json_({ ok: true, tx: savePublic_(t) }); }
+    if (body.action === 'appt') return json_({ ok: true, order: privOrder_(setAppt_(body), body) });
+    if (body.action === 'slip') return json_({ ok: true, order: privOrder_(slip_(body), body) });
     if (body.action === 'history') return json_({ ok: true, orders: history_(body) });
     if (body.action === 'profile') return json_(Object.assign({ ok: true }, profile_(body)));
     if (body.action === 'register') return json_(Object.assign({ ok: true }, register_(body)));
@@ -163,7 +166,7 @@ function doPost(e) {
     if (body.action === 'save_payslip') return json_(Object.assign({ ok: true }, savePaySlip_(body)));
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
-    return json_({ ok: false, error: String(err.message || err) });
+    return json_({ ok: false, error: String(err.message || err), needPin: !!err.needPin, last4: err.last4 || '' });
   }
 }
 
@@ -888,8 +891,31 @@ function rowObj_(r, row) {
     item: g('ລາຍການ'), qty: g('ຈຳນວນ'), grams: g('ນ້ຳໜັກ (g)'), price: g('ລາຄາຕໍ່ໜ່ວຍ (ກີບ)'),
     total: g('ຍອດໂອນ (ກີບ)'), due: g('ໂອນກ່ອນ'), slipAt: g('ເວລາແນບສະລິບ'), status: g('ສະຖານະ'),
     pickup: g('ຮັບຄຳພາຍໃນ'), appt: String(g('ນັດມາຮັບ') || ''), paidAt: g('ເວລາຢືນຢັນເງິນ'), doneAt: g('ເວລາຮັບຄຳ'),
-    soldAt: g('ເວລາຂາຍຄືນ'), soldPrice: g('ລາຄາຮັບຊື້ຄືນ (ກີບ)'),
+    soldAt: g('ເວລາຂາຍຄືນ'), soldPrice: g('ລາຄາຮັບຊື້ຄືນ (ກີບ)'), pin: String(g('pin') || ''),
   };
+}
+
+// ---------- PIN ກ່ອນເບິ່ງໃບຈອງ (Toby 30/12/2026) ----------
+// ລິ້ງໃບຈອງ (bill + token) ຢ່າງດຽວ ບໍ່ພໍ: ຕ້ອງໃສ່ PIN ຂອງເບີທີ່ສັ່ງ · ຜິດ 5 ເທື່ອ ລັອກ 15 ນາທີ ຕໍ່ໃບຈອງ
+function last4_(phone) { return String(phone || '').replace(/[^0-9]/g, '').slice(-4); }
+function viewPin_(key, phone, stored, pin) {
+  const need = (msg) => { const e = new Error(msg); e.needPin = true; e.last4 = last4_(phone); return e; };
+  pin = String(pin || '').trim();
+  if (!pin) throw need('ກະລຸນາໃສ່ PIN ເພື່ອເບິ່ງໃບຈອງ');
+  loginGate_();
+  const cache = CacheService.getScriptCache(), ck = 'vpin_' + key;
+  const n = Number(cache.get(ck) || 0);
+  if (n >= 5) throw need('ໃສ່ PIN ຜິດຫຼາຍເທື່ອ ກະລຸນາລອງໃໝ່ໃນ 15 ນາທີ ຫຼື ທັກແອັດມິນ WhatsApp 020 9717 0747');
+  if (!stored || pinHash_(phone, pin) !== String(stored)) {
+    cache.put(ck, String(n + 1), 900); loginFail_();
+    throw need('PIN ບໍ່ຖືກ · ໃຊ້ PIN ດຽວກັບທີ່ເຂົ້າສູ່ລະບົບ (ເບີລົງທ້າຍ ' + last4_(phone) + ')');
+  }
+  cache.remove(ck);
+}
+// ຄຳຕອບຫຼັງແນບສະລິບ/ນັດມື້: ບໍ່ມີ PIN ຖືກ → ບໍ່ສົ່ງຊື່ ແລະ ເບີ
+function privOrder_(order, b) {
+  try { const o = find_(b.bill, b.t); viewPin_('o' + o.bill, o.phone, o.pin, b.pin); return order; }
+  catch (e) { return Object.assign({}, order, { name: '', phone: '' }); }
 }
 
 function publicOrder_(o) {
