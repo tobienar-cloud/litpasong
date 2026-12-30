@@ -1942,6 +1942,9 @@ function slipParse_(text) {
   (U.match(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,20}\b/g) || []).forEach(r => { refs[r] = 1; });
   let r2; const bRe = /\b(20\d{2}) ?(\d{2}) ?(\d{2}) ?(\d{6,8})\b/g;
   while ((r2 = bRe.exec(U))) refs[r2[1] + r2[2] + r2[3] + r2[4]] = 1;
+  // ບໍ່ນັບລະຫັດບັນຊີຮ້ານຄ້າ (merchant) ເຊັ່ນ mch63228b3f779ea ເປັນເລກອ້າງອີງ: ມັນຢູ່ໃນທຸກສະລິບທີ່ໂອນເຂົ້າຮ້ານ
+  // ເຄີຍເຮັດໃຫ້ລະບົບແຈ້ງ "ສະລິບຊ້ຳ" ຜິດ (SAV-20261230-0011, Toby 30/12/2026)
+  Object.keys(refs).forEach(r => { if (/MCH[0-9A-F]{6,}/.test(r)) delete refs[r]; });
   return { nums: nums, lak: lak, times: times, refs: Object.keys(refs), shop: SLIPCHK.SHOP.test(T), len: T.replace(/\s/g, '').length };
 }
 const refKey_ = r => 'SLIPREF_' + String(r).replace(/O/g, '0').replace(/[IL]/g, '1');
