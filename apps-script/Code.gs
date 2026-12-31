@@ -560,6 +560,7 @@ function pinHash_(phone, pin) {
 function onEdit(e) {
   try {
     const sh = e.range.getSheet();
+    if (sh.getName() === SWITCH.SHEET && e.range.getRow() === AUTO.ROW && e.range.getColumn() === 2) { autoFromSheet_(sh, e.range.getValue()); return; }
     if (sh.getName() === SAVE.SHEET && e.range.getColumn() === SCOL['ສະຖານະ'] && e.range.getRow() >= 2) {
       const v = e.range.getValue();
       logStatus_(e);
@@ -2498,10 +2499,49 @@ function switchGate_() {
 // ທຸກລາຍການທີ່ລະບົບຢືນຢັນ ຕິດປ້າຍ AUTO.TAG ໃນໝາຍເຫດ → ຕ້ອງກວດ BCEL ພາຍຫຼັງ (ໜ້າພະນັກງານ) · ມອບຄຳບໍ່ໄດ້ຈົນກວ່າຈະກົດກວດ BCEL ແລ້ວ
 // ສະລິບປອມ ລະບົບອາດຢືນຢັນຜິດໄດ້ ຈຶ່ງຈຳກັດຍອດ ແລະ ເວລາ
 // =====================================================================
-const AUTO = { PROP: 'AUTO_UNTIL', MAX: 2000000, MAX_HOURS: 4, TAG: '🤖 ລະບົບຢືນຢັນອັດຕະໂນມັດ', OK: '✓ ກວດ BCEL ແລ້ວ' };
+const AUTO = { PROP: 'AUTO_UNTIL', MAX: 2000000, MAX_HOURS: 4, CLOSE: '19:00', ROW: 4, LABEL: '🤖 ຢືນຢັນສະລິບອັດຕະໂນມັດ (ເລືອກ ເປີດ ເມື່ອບໍ່ວ່າງ)',
+  OPTS: ['ປິດ', 'ເປີດ 1 ຊົ່ວໂມງ', 'ເປີດ 2 ຊົ່ວໂມງ', 'ເປີດ 3 ຊົ່ວໂມງ', 'ເປີດ 4 ຊົ່ວໂມງ', 'ເປີດຮອດປິດຮ້ານ 19:00'], TAG: '🤖 ລະບົບຢືນຢັນອັດຕະໂນມັດ', OK: '✓ ກວດ BCEL ແລ້ວ' };
 
 function autoUntil_() { return Number(PropertiesService.getScriptProperties().getProperty(AUTO.PROP) || 0); }
-function autoState_() { const u = autoUntil_(); return { on: Date.now() < u, until: u, untilText: u ? Utilities.formatDate(new Date(u), CFG.TZ, 'HH:mm') : '', max: AUTO.MAX }; }
+function autoState_() {
+  try { const c = CacheService.getScriptCache(); if (!c.get('autoRow')) { autoSheetEnsure_(); c.put('autoRow', '1', 21600); } } catch (e) {}
+  let u = autoUntil_();
+  if (u && Date.now() >= u) { PropertiesService.getScriptProperties().deleteProperty(AUTO.PROP); autoSheetWrite_(0, 'ໝົດເວລາ'); u = 0; }
+  return { on: Date.now() < u, until: u, untilText: u ? Utilities.formatDate(new Date(u), CFG.TZ, 'HH:mm') : '', max: AUTO.MAX, closeAt: AUTO.CLOSE };
+}
+// ຕົວເລືອກ ເປີດ/ປິດ ໃນແທັບ "ຕັ້ງຄ່າລະບົບ" ແຖວ 4 (Toby 31/12/2026)
+function autoChoiceUntil_(v) {
+  v = String(v || '');
+  if (v.indexOf('ຮອດ') >= 0) {
+    const t = new Date(Utilities.formatDate(new Date(), CFG.TZ, 'yyyy-MM-dd') + 'T' + AUTO.CLOSE + ':00+07:00').getTime();
+    return t > Date.now() ? t : 0;
+  }
+  const h = Number((/(\d+)/.exec(v) || [])[1] || 0);
+  return h > 0 ? Date.now() + Math.min(h, AUTO.MAX_HOURS) * 3600000 : 0;
+}
+function autoSheetEnsure_() {
+  const sh = switchSheet_(); if (!sh) return null;
+  if (String(sh.getRange(AUTO.ROW, 1).getValue()) !== AUTO.LABEL) {
+    sh.getRange(AUTO.ROW, 1, 2, 2).setValues([[AUTO.LABEL, AUTO.OPTS[0]], ['ສະຖານະ ຢືນຢັນອັດຕະໂນມັດ (ລະບົບຂຽນເອງ)', 'ປິດ']]);
+    sh.getRange(AUTO.ROW, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(AUTO.OPTS, true).build()).setFontWeight('bold').setFontSize(14);
+    sh.getRange(AUTO.ROW, 1).setNote('ເລືອກ "ເປີດ…" ເມື່ອບໍ່ວ່າງກວດສະລິບ: ລະບົບຢືນຢັນໃຫ້ເອງສະເພາະສະລິບ ✅ ຕົງຄົບ 4 ຂໍ້ ຍອດບໍ່ເກີນ ' + kipTxt_(AUTO.MAX) + ' ກີບ · ຮອດເວລາແລ້ວປິດເອງ · ວ່າງແລ້ວກວດ BCEL ໃນໜ້າພະນັກງານ');
+  }
+  return sh;
+}
+function autoSheetWrite_(until, why) {
+  try {
+    const sh = autoSheetEnsure_(); if (!sh) return;
+    if (!until) sh.getRange(AUTO.ROW, 2).setValue(AUTO.OPTS[0]);
+    sh.getRange(AUTO.ROW + 1, 2).setValue(until ? '🤖 ເປີດຢູ່ ຮອດ ' + Utilities.formatDate(new Date(until), CFG.TZ, 'dd/MM HH:mm')
+      : 'ປິດ' + (why ? ' (' + why + ' ' + Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM HH:mm') + ')' : ''));
+  } catch (e) {}
+}
+function autoFromSheet_(sh, v) {
+  const u = autoChoiceUntil_(v), P = PropertiesService.getScriptProperties();
+  if (u) P.setProperty(AUTO.PROP, String(u)); else P.deleteProperty(AUTO.PROP);
+  if (!u && String(v).indexOf('ຮອດ') >= 0) { sh.getRange(AUTO.ROW, 2).setValue(AUTO.OPTS[0]); sh.getRange(AUTO.ROW + 1, 2).setValue('ປິດ (ເລີຍ ' + AUTO.CLOSE + ' ແລ້ວ)'); return; }
+  sh.getRange(AUTO.ROW + 1, 2).setValue(u ? '🤖 ເປີດຢູ່ ຮອດ ' + Utilities.formatDate(new Date(u), CFG.TZ, 'dd/MM HH:mm') : 'ປິດ');
+}
 function autoPending_(note) { const n = String(note || ''); return n.indexOf(AUTO.TAG) >= 0 && n.indexOf(AUTO.OK) < 0 && n.indexOf('❌ ເງິນບໍ່ເຂົ້າ') < 0; }
 
 function autoTry_(kind, sh, row, chk, amount, late) {
@@ -2554,10 +2594,14 @@ function autoList_() {
 }
 function staffAutoSet_(b) {
   const staff = staffAuth_(b.pin);
-  const h = Math.max(0, Math.min(AUTO.MAX_HOURS, Number(b.hours) || 0));
+  const u = b.hours === 'close' ? autoChoiceUntil_('ຮອດ') : autoChoiceUntil_(String(Number(b.hours) || 0));
+  const h = !!u;
   const P = PropertiesService.getScriptProperties();
-  if (h) P.setProperty(AUTO.PROP, String(Date.now() + h * 3600000)); else P.deleteProperty(AUTO.PROP);
+  if (u) P.setProperty(AUTO.PROP, String(u)); else P.deleteProperty(AUTO.PROP);
+  if (u) { try { const sh = autoSheetEnsure_(); sh.getRange(AUTO.ROW, 2).setValue(b.hours === 'close' ? AUTO.OPTS[5] : 'ເປີດ ' + Number(b.hours) + ' ຊົ່ວໂມງ'); } catch (e) {} }
+  autoSheetWrite_(u, u ? '' : 'ປິດໂດຍ ' + staff);
   const st = autoState_();
+  if (b.hours && !u) throw new Error('ເລີຍເວລາປິດຮ້ານ ' + AUTO.CLOSE + ' ແລ້ວ · ເລືອກເປັນຊົ່ວໂມງແທນ');
   mailAdmin_((h ? '🤖 ເປີດ' : '⏹ ປິດ') + 'ຢືນຢັນສະລິບອັດຕະໂນມັດ', (h ? 'ເປີດໂດຍ ' + staff + ' ຮອດ ' + st.untilText + ' (ສູງສຸດ ' + kipTxt_(AUTO.MAX) + ' ກີບ/ລາຍການ)' : 'ປິດໂດຍ ' + staff));
   return { auto: st, staff: staff };
 }

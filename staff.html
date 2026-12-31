@@ -98,11 +98,12 @@ dd.big{font-size:20px;color:var(--maroon)}
     <div class="tab" data-tab="money" style="display:grid;gap:14px">
       <div class="card always" id="au-card" style="border:2px solid #6b4fd8">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:var(--maroon);font-size:18px">🤖 ຢືນຢັນສະລິບອັດຕະໂນມັດ</b><span id="au-state" class="pill off">ປິດ</span></div>
-        <p class="note">ເປີດຕອນບໍ່ວ່າງກວດ: ລະບົບຢືນຢັນໃຫ້ເອງ ສະເພາະສະລິບທີ່ ✅ ຕົງຄົບ 4 ຂໍ້ ແລະ ຍອດບໍ່ເກີນ <b id="au-max">2,000,000</b> ກີບ · ປິດເອງເມື່ອຮອດເວລາ · ວ່າງແລ້ວຕ້ອງກວດ BCEL ທຸກລາຍການ (ສະລິບປອມອາດຜ່ານໄດ້)</p>
+        <p class="note">ເປີດຕອນບໍ່ວ່າງກວດ: ລະບົບຢືນຢັນໃຫ້ເອງ ສະເພາະສະລິບທີ່ ✅ ຕົງຄົບ 4 ຂໍ້ ແລະ ຍອດບໍ່ເກີນ <b id="au-max">2,000,000</b> ກີບ · ປິດເອງເມື່ອຮອດເວລາ · ເປີດ/ປິດໃນ Google Sheet ແທັບ "ຕັ້ງຄ່າລະບົບ" ແຖວ 4 ກໍໄດ້ · ວ່າງແລ້ວຕ້ອງກວດ BCEL ທຸກລາຍການ (ສະລິບປອມອາດຜ່ານໄດ້)</p>
         <div class="row" id="au-on" style="flex-wrap:wrap;gap:8px">
-          <button class="btn line" data-h="1" style="flex:1">ເປີດ 1 ຊມ</button>
           <button class="btn line" data-h="2" style="flex:1">ເປີດ 2 ຊມ</button>
+          <button class="btn line" data-h="3" style="flex:1">ເປີດ 3 ຊມ</button>
           <button class="btn line" data-h="4" style="flex:1">ເປີດ 4 ຊມ</button>
+          <button class="btn line" data-h="close" style="flex:1 1 100%">ເປີດຮອດປິດຮ້ານ 19:00</button>
         </div>
         <button class="btn maroon" id="au-off" hidden>⏹ ປິດຢືນຢັນອັດຕະໂນມັດ</button>
         <div id="au-err" class="msg bad" hidden></div>
@@ -750,7 +751,7 @@ async function autoSet(h) {
   catch (e) { err('au-err', e.message); }
   document.querySelectorAll('#au-card button').forEach(b => b.disabled = false);
 }
-document.querySelectorAll('#au-on button[data-h]').forEach(b => b.onclick = () => autoSet(Number(b.dataset.h)));
+document.querySelectorAll('#au-on button[data-h]').forEach(b => b.onclick = () => autoSet(b.dataset.h === 'close' ? 'close' : Number(b.dataset.h)));
 $('au-off').onclick = () => autoSet(0);
 let alArm = '';
 function renderAutoList(list) {
