@@ -190,6 +190,12 @@ dd.big{font-size:20px;color:var(--maroon)}
           <button class="btn line" id="rc-next" style="width:auto;padding:8px 14px">▶</button>
         </div>
         <div id="rc-err" class="msg bad" hidden></div>
+        <div id="rc-floor" style="background:#fff4d6;border:2px solid #f0c860;border-radius:12px;padding:10px 12px;display:grid;gap:4px">
+          <b style="color:var(--maroon)">🔒 ເງິນອອມຂອງລູກຄ້າ (ຫ້າມໂອນອອກ)</b>
+          <span style="font-size:22px;font-weight:800;color:var(--maroon)" id="rc-floor-v">—</span>
+          <span class="note" id="rc-floor-n">ລູກຄ້າຖອນໄດ້ທຸກເວລາ ເງິນກ້ອນນີ້ຕ້ອງຢູ່ໃນບັນຊີຄົບຕະຫຼອດ</span>
+          <span id="rc-free" style="font-weight:700"></span>
+        </div>
         <div id="rc-open-box" hidden style="display:grid;gap:6px">
           <label class="note">ມື້ທຳອິດ: ຍອດເປີດ = ຍອດໃນ BCEL ຕອນເຊົ້າ (ກ່ອນມີລາຍການມື້ນີ້)</label>
           <input id="rc-open" inputmode="numeric" placeholder="ຍອດເປີດ ເຊັ່ນ 12,500,000">
@@ -821,6 +827,9 @@ function rcCalc() {
   const exp = open + c.inSave + c.inBill - c.out + num($('rc-in').value) - num($('rc-out2').value);
   $('rc-v-open').textContent = kip(open); $('rc-v-exp').innerHTML = '<b>' + kip(exp) + '</b>';
   const a = $('rc-actual').value.trim();
+  const fl = RC.floor || 0, bal = a ? num(a) : exp, free = bal - fl;
+  $('rc-free').textContent = free >= 0 ? '✅ ເງິນທີ່ໃຊ້ໄດ້ (ເກີນເງິນອອມ): ' + kip(free) : '❌ ເງິນໃນບັນຊີ ໜ້ອຍກວ່າເງິນອອມລູກຄ້າ ' + kip(-free) + ' · ຕ້ອງໂອນເຂົ້າ';
+  $('rc-free').style.color = free >= 0 ? '#1f7a3a' : '#b4231d';
   if (!a) { $('rc-res').hidden = true; return exp; }
   const d = num(a) - exp, ok = Math.abs(d) < 1;
   $('rc-res').hidden = false; $('rc-res').className = 'msg ' + (ok ? 'good' : 'bad');
@@ -832,6 +841,7 @@ async function loadRecon(day) {
   try {
     const j = await post({ action: 'staff_recon_get', day: $('rc-day').value });
     RC = j; const c = j.calc;
+    $('rc-floor-v').textContent = kip(j.floor || 0); $('rc-floor-n').textContent = (j.floorN || 0) + ' ຄົນ · ລູກຄ້າຖອນໄດ້ທຸກເວລາ ເງິນກ້ອນນີ້ຕ້ອງຢູ່ໃນບັນຊີຄົບຕະຫຼອດ';
     $('rc-open-box').hidden = j.opening !== null;
     $('rc-v-save').textContent = kip(c.inSave); $('rc-v-bill').textContent = kip(c.inBill); $('rc-v-out').textContent = kip(c.out);
     $('rc-in').value = c.ownerIn ? c.ownerIn.toLocaleString('en-US') : ''; $('rc-out2').value = c.ownerOut ? c.ownerOut.toLocaleString('en-US') : '';

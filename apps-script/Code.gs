@@ -954,11 +954,12 @@ function folder_() {
 }
 
 function notify_(o, slipUrl, late, img, warn, chk) {
-  const body = (chk ? chk.text + '\n' : '') + (warn ? warn + '\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາລັອກລາຄາ ກວດເວລາໂອນໃນສະລິບ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ\n\nເລກບິນ: ' + o.bill + '\nລູກຄ້າ: ' + o.name + ' ' + String(o.phone).replace(/^'/, '') +
+  const big = Number(o.grams) >= BIG.GRAMS ? '🔔 ບິນໃຫຍ່ ' + o.grams + ' g · ຖ້າເງິນເຂົ້າ ຕັດລາຄາທີ່ສາຂາໃຫຍ່ມື້ນີ້ (ຖ້າບໍ່ມີຄຳໃນສະຕັອກພໍ)\n' : '';
+  const body = big + (chk ? chk.text + '\n' : '') + (warn ? warn + '\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາລັອກລາຄາ ກວດເວລາໂອນໃນສະລິບ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ\n\nເລກບິນ: ' + o.bill + '\nລູກຄ້າ: ' + o.name + ' ' + String(o.phone).replace(/^'/, '') +
     '\nລາຍການ: ' + o.item + ' x ' + o.qty + (o.appt ? '\nນັດມາຮັບ: ' + o.appt : '') + '\nຍອດໂອນ: ' + Number(o.total).toLocaleString('en-US') + ' ກີບ\nສະລິບ: ' + slipUrl +
     '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + CFG.ORDER_SHEET + '" ເປັນ "' + STATUS.READY + '"';
   // 1) WhatsApp ແອັດມິນ: ສົ່ງຜ່ານບໍລິການພາຍນອກ (CallMeBot) ຈຶ່ງສົ່ງແຕ່ເລກບິນ ບໍ່ສົ່ງຊື່ ເບີ ຍອດເງິນ
-  whatsapp_((chk ? chk.short + '\n' : '') + (warn ? '⚠️ ລູກຄ້າມີລາຍການອື່ນຄ້າງ ກວດຍອດໃຫ້ຕົງ\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ: ' + o.bill + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + CFG.ORDER_SHEET + '"');
+  whatsapp_((big ? '🔔 ບິນໃຫຍ່ ' + o.grams + ' g · ຕັດລາຄາ\n' : '') + (chk ? chk.short + '\n' : '') + (warn ? '⚠️ ລູກຄ້າມີລາຍການອື່ນຄ້າງ ກວດຍອດໃຫ້ຕົງ\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ\n' : '') + 'ບິນໃໝ່ລໍຖ້າກວດເງິນ: ' + o.bill + '\nເບິ່ງລາຍລະອຽດໃນອີເມວ ຫຼື ຊີດ "' + CFG.ORDER_SHEET + '"');
   // 2) ອີເມວ ມີຮູບສະລິບໃຫຍ່ໃນນັ້ນເລີຍ
   slipMail_({ id: o.bill, name: o.name, phone: o.phone, amount: o.total, item: o.item + ' x ' + o.qty, late: late, url: slipUrl, img: img, body: body, chk: chk,
     todo: 'ຊີດ "' + CFG.ORDER_SHEET + '" → "' + STATUS.READY + '"' });
@@ -1829,6 +1830,7 @@ function staffCash_(b) {
       const nc = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
       nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + 'ຈ່າຍເງິນສົດທີ່ຮ້ານ ຮັບໂດຍ ' + staff + ' ' + when);
       SpreadsheetApp.flush();
+      bigBill_(f.sh, f.row);
       const amsg = '💵 ຮັບເງິນສົດ: ' + id + ' ' + Number(f.r[COL['ຍອດໂອນ (ກີບ)'] - 1]).toLocaleString('en-US') + ' ກີບ\nໂດຍ ' + staff;
       whatsapp_(amsg);
       mailAdmin_('💵 ຮັບເງິນສົດ ' + Number(f.r[COL['ຍອດໂອນ (ກີບ)'] - 1]).toLocaleString('en-US') + ' ກີບ · ' + f.r[COL['ຊື່ລູກຄ້າ'] - 1] + ' · ' + id, amsg);
@@ -1920,6 +1922,7 @@ function staffPaidLate_(b) {
       sh.getRange(x.row, COL['ສະຖານະ']).setValue(STATUS.READY);
       stamp_(sh.getRange(x.row, COL['ເວລາຢືນຢັນເງິນ']));
       const nc = sh.getRange(x.row, COL['ໝາຍເຫດແອັດມິນ']); nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + note);
+      SpreadsheetApp.flush(); bigBill_(sh, x.row);
     } else {
       const sh = saveSheet_();
       sh.getRange(x.row, SCOL['ສະຖານະ']).setValue(SSTATUS.DEP_OK);
@@ -2118,6 +2121,7 @@ function staffConfirm_(b) {
     stamp_(sh.getRange(x.row, x.kind === 'bill' ? COL['ເວລາຢືນຢັນເງິນ'] : SCOL['ເວລາຢືນຢັນ']));
     try { const old = stc.getNote(); stc.setNote((old ? old + '\n' : '') + when + '  ' + STATUS.WAIT_CHECK + ' → ' + to + '  (ໜ້າພະນັກງານ: ' + staff + ')'); } catch (e) {}
     SpreadsheetApp.flush();
+    if (x.kind === 'bill') bigBill_(sh, x.row);
     return { id: x.id, staff: staff, amount: x.amount };
   } finally { lock.releaseLock(); }
 }
@@ -2560,6 +2564,7 @@ function autoTry_(kind, sh, row, chk, amount, late) {
     const nc = sh.getRange(row, C['ໝາຍເຫດແອັດມິນ']);
     nc.setValue(((nc.getValue() || '') + ' ' + AUTO.TAG + ' ' + when.slice(0, 16) + ' · ລໍຖ້າກວດ BCEL').trim());
     SpreadsheetApp.flush();
+    if (kind === 'bill') bigBill_(sh, row);
     return true;
   } catch (e) { return false; }
 }
@@ -2700,7 +2705,8 @@ function staffReconGet_(b) {
   const prev = rows.filter(x => x.day < day).sort((a, c) => a.day < c.day ? -1 : 1).pop();
   const opening = saved ? Number(saved.r[1]) || 0 : prev ? Number(prev.r[8]) || 0 : null;
   const c = reconCalc_(day, opening || 0, saved ? saved.r[5] : 0, saved ? saved.r[6] : 0);
-  return { staff: staff, day: day, opening: opening, openingFrom: saved ? 'saved' : prev ? prev.day : '', calc: c,
+  let floor = 0, floorN = 0; try { const m = oweSummary_().money; floor = m.total; floorN = m.people; } catch (e) {}
+  return { staff: staff, day: day, opening: opening, openingFrom: saved ? 'saved' : prev ? prev.day : '', calc: c, floor: floor, floorN: floorN,
     saved: saved ? { actual: Number(saved.r[8]) || 0, diff: Number(saved.r[9]) || 0, result: String(saved.r[10] || ''), note: String(saved.r[11] || ''), by: String(saved.r[12] || '') } : null,
     history: rows.slice(-7).reverse().map(x => ({ day: x.day, expected: Number(x.r[7]) || 0, actual: Number(x.r[8]) || 0, diff: Number(x.r[9]) || 0, result: String(x.r[10] || '') })) };
 }
@@ -2757,4 +2763,22 @@ function staffReconOcr_(b) {
   });
   nums.sort((a, c) => c - a);
   return { nums: nums.slice(0, 8) };
+}
+
+// =====================================================================
+// ---------- 🔔 ບິນຊື້ຄຳໃຫຍ່ → ເຕືອນຕັດລາຄາທີ່ສາຂາໃຫຍ່ (Toby 1/1/2027) ----------
+// ເມື່ອບິນ LPS ນ້ຳໜັກ ≥ BIG.GRAMS (1 ສະຫຼຶງ) ຖືກຢືນຢັນເງິນ (ໜ້າພະນັກງານ / ອັດຕະໂນມັດ / ເງິນສົດ / ບໍ່ມີສະລິບ) → ອີເມວ + WhatsApp
+// ປ່ຽນສະຖານະໃນຊີດເອງ ລະບົບສົ່ງອີເມວບໍ່ໄດ້ (onEdit ບໍ່ມີສິດ) ແຕ່ອີເມວຕອນລູກຄ້າແນບສະລິບ ມີແຖວ 🔔 ແລ້ວ
+// =====================================================================
+const BIG = { GRAMS: 3.75 };
+function bigBill_(sh, row) {
+  try {
+    const r = sh.getRange(row, 1, 1, HEAD.length).getValues()[0], g = h => r[COL[h] - 1];
+    const gr = Number(g('ນ້ຳໜັກ (g)')) || 0;
+    if (gr < BIG.GRAMS) return;
+    const msg = '🔔 ບິນໃຫຍ່ ຢືນຢັນເງິນແລ້ວ: ' + g('ເລກບິນ') + '\n' + g('ລາຍການ') + ' × ' + g('ຈຳນວນ') + ' = ' + gr + ' g · ' + kipTxt_(g('ຍອດໂອນ (ກີບ)')) + ' ກີບ\n' +
+      'ລູກຄ້າ: ' + g('ຊື່ລູກຄ້າ') + '\n\n👉 ຖ້າບໍ່ມີຄຳໃນສະຕັອກພໍ: ຕັດລາຄາທີ່ສາຂາໃຫຍ່ມື້ນີ້ · ໂອນເງິນຈາກບັນຊີອອມຄຳ → ໃສ່ໃນ "ເງິນອອກອື່ນ" ຕອນປິດບັນຊີ ພ້ອມໝາຍເຫດ "ຕັດລາຄາ ' + g('ເລກບິນ') + '"';
+    mailAdmin_('🔔 ບິນໃຫຍ່ ' + gr + ' g · ຕັດລາຄາ · ' + g('ເລກບິນ'), msg);
+    whatsapp_('🔔 ບິນໃຫຍ່ ' + gr + ' g ຢືນຢັນເງິນແລ້ວ: ' + g('ເລກບິນ') + ' · ຕັດລາຄາທີ່ສາຂາໃຫຍ່');
+  } catch (e) {}
 }
