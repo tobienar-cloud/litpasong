@@ -147,6 +147,9 @@ function doPost(e) {
     if (body.action === 'staff_del_do') return json_(Object.assign({ ok: true }, staffDelDo_(body)));
     if (body.action === 'staff_cash') return json_(Object.assign({ ok: true }, staffCash_(body)));
     if (body.action === 'staff_unpaid') return json_(Object.assign({ ok: true }, staffUnpaid_(body)));
+    if (body.action === 'staff_recon_get') return json_(Object.assign({ ok: true }, staffReconGet_(body)));
+    if (body.action === 'staff_recon_save') return json_(Object.assign({ ok: true }, staffReconSave_(body)));
+    if (body.action === 'staff_recon_ocr') return json_(Object.assign({ ok: true }, staffReconOcr_(body)));
     if (body.action === 'staff_auto_set') return json_(Object.assign({ ok: true }, staffAutoSet_(body)));
     if (body.action === 'staff_auto_ok') return json_(Object.assign({ ok: true }, staffAutoOk_(body)));
     if (body.action === 'staff_attach_slip') return json_(Object.assign({ ok: true }, staffAttachSlip_(body)));
@@ -2628,4 +2631,130 @@ function staffAutoOk_(b) {
     mailAdmin_('❌ ເງິນບໍ່ເຂົ້າ: ' + id, 'ລາຍການ ' + id + ' ທີ່ລະບົບຢືນຢັນອັດຕະໂນມັດ ເງິນບໍ່ເຂົ້າ BCEL · ກັບໄປ "' + back + '" ແລ້ວ · ກວດສະລິບ ອາດເປັນສະລິບປອມ');
     return { id: id, ok: false };
   } finally { lock.releaseLock(); }
+}
+
+// =====================================================================
+// ---------- 🏦 ປິດບັນຊີປະຈຳວັນ (Toby 1/1/2027) ----------
+// ບັນຊີ BCEL ແຍກໄວ້ສຳລັບແອັບຢ່າງດຽວ · ທຸກມື້ຕອນປິດຮ້ານ: ຍອດເປີດ + ເງິນເຂົ້າທີ່ຢືນຢັນ − ເງິນໂອນອອກ ± ເງິນເຈົ້າຂອງ = ຍອດທີ່ຄວນເປັນ
+// ທຽບກັບຍອດຈິງໃນ BCEL (ພິມເອງ ຫຼື ແຄັບໜ້າຈໍໃຫ້ລະບົບອ່ານ) · ບັນທຶກໃນແທັບ RECON.SHEET
+// ນັບເງິນເຂົ້າ: ຝາກເງິນ (ຢືນຢັນແລ້ວ) + ບິນຄຳ (ຈ່າຍແລ້ວ/ຮັບແລ້ວ/ຂາຍຄືນ) ຕາມວັນທີ່ໂອນ (ເວລາແນບສະລິບ, ບໍ່ມີ → ເວລາຢືນຢັນ) · ບໍ່ນັບເງິນສົດທີ່ຮ້ານ ແລະ ລາຍການທົດສອບ
+// ນັບເງິນອອກ: ຖອນເງິນ "ຖອນແລ້ວ" ແບບໂອນ (ຈຳນວນ − ຄ່າທຳນຽມ) ຕາມເວລາຢືນຢັນ · ຂາຍຄືນໃຫ້ຮ້ານ ທີ່ມີສະລິບໂອນໃຫ້ລູກຄ້າ ຕາມເວລາຂາຍຄືນ
+// =====================================================================
+const RECON = { SHEET: 'ບັນຊີປະຈຳວັນ',
+  HEAD: ['ວັນທີ', 'ຍອດເປີດ', 'ເງິນເຂົ້າ ອອມເງິນ', 'ເງິນເຂົ້າ ບິນຄຳ', 'ເງິນອອກ ຖອນ/ຂາຍຄືນ', 'ເຈົ້າຂອງໃສ່ເງິນ', 'ເງິນອອກອື່ນ (ເຈົ້າຂອງເອົາອອກ/ຄ່າທຳນຽມ)',
+    'ຍອດທີ່ຄວນເປັນ', 'ຍອດຈິງ BCEL', 'ສ່ວນຕ່າງ', 'ຜົນ', 'ໝາຍເຫດ', 'ບັນທຶກໂດຍ', 'ເວລາບັນທຶກ', 'ລາຍການ'] };
+
+function reconSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(RECON.SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(RECON.SHEET);
+    sh.getRange(1, 1, 1, RECON.HEAD.length).setValues([RECON.HEAD]).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fff3d6').setWrap(true);
+    sh.setFrozenRows(1);
+    sh.getRange('B2:J1000').setNumberFormat('#,##0');
+    sh.setColumnWidth(12, 260); sh.setColumnWidth(15, 420);
+  }
+  return sh;
+}
+function reconDay_(v) { const d = toDate_(v); return d ? Utilities.formatDate(d, CFG.TZ, 'yyyy-MM-dd') : ''; }
+
+// ລາຍການເງິນເຂົ້າ/ອອກ ຂອງມື້ (yyyy-MM-dd)
+function reconItems_(day) {
+  const test = (...a) => a.some(x => /ທົດສອບ|ບໍ່ແມ່ນລູກຄ້າຈິງ/.test(String(x || '')));
+  const cash = n => /ເງິນສົດທີ່ຮ້ານ/.test(String(n || ''));
+  const ins = [], outs = [];
+  const os = orders_(), ol = os.getLastRow();
+  if (ol > 1) os.getRange(2, 1, ol - 1, HEAD.length).getValues().forEach(r => {
+    const g = h => r[COL[h] - 1], st = String(g('ສະຖານະ')), note = g('ໝາຍເຫດແອັດມິນ');
+    if (test(g('ຊື່ລູກຄ້າ'), note)) return;
+    if ([STATUS.READY, STATUS.DONE, STATUS.SOLD].includes(st) && !cash(note) && reconDay_(g('ເວລາແນບສະລິບ') || g('ເວລາຢືນຢັນເງິນ')) === day)
+      ins.push({ id: g('ເລກບິນ'), kind: 'bill', name: String(g('ຊື່ລູກຄ້າ') || ''), amount: Number(g('ຍອດໂອນ (ກີບ)')) || 0, auto: autoPending_(note) });
+    if (st === STATUS.SOLD && g('ສະລິບໂອນໃຫ້ລູກຄ້າ') && reconDay_(g('ເວລາຂາຍຄືນ')) === day)
+      outs.push({ id: g('ເລກບິນ'), kind: 'sell', name: String(g('ຊື່ລູກຄ້າ') || ''), amount: Number(g('ລາຄາຮັບຊື້ຄືນ (ກີບ)')) || 0 });
+  });
+  saveRows_().forEach(t => {
+    if (test(t.name, t.note)) return;
+    if (t.type === STYPE.DEP && t.status === SSTATUS.DEP_OK && !cash(t.note) && reconDay_(t.slipAt || t.okAt) === day)
+      ins.push({ id: t.id, kind: 'save', name: String(t.name || ''), amount: Number(t.amount) || 0, auto: autoPending_(t.note) });
+    if (t.type === STYPE.WD && t.status === SSTATUS.WD_DONE && /ໂອນ/.test(String(t.payout || '')) && reconDay_(t.okAt) === day)
+      outs.push({ id: t.id, kind: 'wd', name: String(t.name || ''), amount: (Number(t.amount) || 0) - (Number(t.fee) || 0) });
+  });
+  return { ins: ins, outs: outs };
+}
+function reconRows_() {
+  const sh = reconSheet_(), last = sh.getLastRow();
+  return last > 1 ? sh.getRange(2, 1, last - 1, RECON.HEAD.length).getValues().map((r, i) => ({ row: i + 2, day: r[0] instanceof Date ? Utilities.formatDate(r[0], CFG.TZ, 'yyyy-MM-dd') : String(r[0]), r: r })) : [];
+}
+function reconCalc_(day, opening, ownerIn, ownerOut) {
+  const it = reconItems_(day);
+  const sum = (xs, k) => xs.filter(x => !k || x.kind === k).reduce((a, x) => a + x.amount, 0);
+  const inSave = sum(it.ins, 'save'), inBill = sum(it.ins, 'bill'), out = sum(it.outs);
+  const expected = (Number(opening) || 0) + inSave + inBill - out + (Number(ownerIn) || 0) - (Number(ownerOut) || 0);
+  return { day: day, opening: Number(opening) || 0, inSave: inSave, inBill: inBill, out: out, ownerIn: Number(ownerIn) || 0, ownerOut: Number(ownerOut) || 0, expected: expected, items: it };
+}
+function staffReconGet_(b) {
+  const staff = staffAuth_(b.pin);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(b.day || '')) ? b.day : Utilities.formatDate(new Date(), CFG.TZ, 'yyyy-MM-dd');
+  const rows = reconRows_();
+  const saved = rows.find(x => x.day === day);
+  const prev = rows.filter(x => x.day < day).sort((a, c) => a.day < c.day ? -1 : 1).pop();
+  const opening = saved ? Number(saved.r[1]) || 0 : prev ? Number(prev.r[8]) || 0 : null;
+  const c = reconCalc_(day, opening || 0, saved ? saved.r[5] : 0, saved ? saved.r[6] : 0);
+  return { staff: staff, day: day, opening: opening, openingFrom: saved ? 'saved' : prev ? prev.day : '', calc: c,
+    saved: saved ? { actual: Number(saved.r[8]) || 0, diff: Number(saved.r[9]) || 0, result: String(saved.r[10] || ''), note: String(saved.r[11] || ''), by: String(saved.r[12] || '') } : null,
+    history: rows.slice(-7).reverse().map(x => ({ day: x.day, expected: Number(x.r[7]) || 0, actual: Number(x.r[8]) || 0, diff: Number(x.r[9]) || 0, result: String(x.r[10] || '') })) };
+}
+function staffReconSave_(b) {
+  const staff = staffAuth_(b.pin);
+  const day = String(b.day || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('ວັນທີບໍ່ຖືກ');
+  const actual = Number(String(b.actual).replace(/[^0-9.-]/g, ''));
+  if (!isFinite(actual) || String(b.actual).trim() === '') throw new Error('ກະລຸນາໃສ່ຍອດຈິງໃນ BCEL');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = reconSheet_(), rows = reconRows_();
+    const saved = rows.find(x => x.day === day);
+    const prev = rows.filter(x => x.day < day).sort((a, c) => a.day < c.day ? -1 : 1).pop();
+    let opening = b.opening !== undefined && b.opening !== '' && b.opening !== null ? Number(String(b.opening).replace(/[^0-9.-]/g, '')) : (saved ? Number(saved.r[1]) : prev ? Number(prev.r[8]) : NaN);
+    if (!isFinite(opening)) throw new Error('ມື້ທຳອິດ: ກະລຸນາໃສ່ຍອດເປີດ (ຍອດໃນ BCEL ຕອນເຊົ້າ)');
+    const c = reconCalc_(day, opening, b.ownerIn, b.ownerOut);
+    const diff = actual - c.expected, ok = Math.abs(diff) < 1;
+    const result = ok ? '✅ ຕົງ' : (diff > 0 ? '⚠️ ເງິນໃນ BCEL ຫຼາຍກວ່າ ' : '❌ ເງິນໃນ BCEL ໜ້ອຍກວ່າ ') + (ok ? '' : kipTxt_(Math.abs(diff)) + ' ກີບ');
+    const list = c.items.ins.map(x => '+' + x.id + ' ' + kipTxt_(x.amount)).concat(c.items.outs.map(x => '−' + x.id + ' ' + kipTxt_(x.amount))).join(' · ');
+    const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+    const vals = [[day, opening, c.inSave, c.inBill, c.out, c.ownerIn, c.ownerOut, c.expected, actual, diff, result, String(b.note || ''), staff, when, list]];
+    if (saved) sh.getRange(saved.row, 1, 1, RECON.HEAD.length).setValues(vals);
+    else { sh.appendRow(vals[0]); }
+    const row = saved ? saved.row : sh.getLastRow();
+    sh.getRange(row, 1).setNumberFormat('@');
+    sh.getRange(row, 11).setBackground(ok ? '#caecc8' : '#f9bebe');
+    // ຍອດຕົງ (ບັນຊີແຍກ ບໍ່ມີເງິນອື່ນປົນ) → ລາຍການທີ່ລະບົບຢືນຢັນອັດຕະໂນມັດຂອງມື້ນີ້ ຖືວ່າກວດ BCEL ແລ້ວ
+    let marked = 0;
+    if (ok) c.items.ins.filter(x => x.auto).forEach(x => {
+      try {
+        const bill = String(x.id).indexOf('LPS') === 0, s2 = bill ? orders_() : saveSheet_(), C2 = bill ? COL : SCOL, l2 = s2.getLastRow();
+        const i2 = s2.getRange(2, 1, l2 - 1, 1).getValues().map(r => String(r[0])).indexOf(String(x.id));
+        if (i2 < 0) return;
+        const nc = s2.getRange(i2 + 2, C2['ໝາຍເຫດແອັດມິນ']);
+        if (autoPending_(nc.getValue())) { nc.setValue(nc.getValue() + ' · ' + AUTO.OK + ' (ປິດບັນຊີ ' + day + ' ຍອດຕົງ · ' + staff + ')'); marked++; }
+      } catch (e) {}
+    });
+    if (!ok) mailAdmin_('❌ ປິດບັນຊີ ' + day + ' ບໍ່ຕົງ', result + '\nຍອດທີ່ຄວນເປັນ ' + kipTxt_(c.expected) + ' · ຍອດຈິງ ' + kipTxt_(actual) + '\nລາຍການ: ' + list);
+    return { staff: staff, day: day, expected: c.expected, actual: actual, diff: diff, ok: ok, result: result, marked: marked };
+  } finally { lock.releaseLock(); }
+}
+// ແຄັບໜ້າຈໍ BCEL → ອ່ານຕົວເລກເງິນ ໃຫ້ພະນັກງານເລືອກ (ບໍ່ເດົາເອງ)
+function staffReconOcr_(b) {
+  staffAuth_(b.pin);
+  const m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(b.image || ''));
+  if (!m) throw new Error('ກະລຸນາເລືອກຮູບ');
+  const text = slipOcr_(Utilities.newBlob(Utilities.base64Decode(m[3]), m[1], 'bcel.jpg'));
+  if (!text) throw new Error('ອ່ານຮູບບໍ່ໄດ້ ກະລຸນາພິມຍອດເອງ');
+  const seen = {}, nums = [];
+  (text.match(/\d{1,3}(?:[,.]\d{3})+(?:[.,]\d{2})?|\d{5,}/g) || []).forEach(s => {
+    const v = Number(s.replace(/[.,]\d{2}$/, '').replace(/[^0-9]/g, ''));
+    if (v >= 1000 && v < 1e12 && !seen[v] && !/^20\d{6,}$/.test(String(v))) { seen[v] = 1; nums.push(v); }
+  });
+  nums.sort((a, c) => c - a);
+  return { nums: nums.slice(0, 8) };
 }
