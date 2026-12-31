@@ -96,6 +96,23 @@ dd.big{font-size:20px;color:var(--maroon)}
       <button data-t="del">🗑<span>ລຶບບັນຊີ</span></button>
     </nav>
     <div class="tab" data-tab="money" style="display:grid;gap:14px">
+      <div class="card always" id="au-card" style="border:2px solid #6b4fd8">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:var(--maroon);font-size:18px">🤖 ຢືນຢັນສະລິບອັດຕະໂນມັດ</b><span id="au-state" class="pill off">ປິດ</span></div>
+        <p class="note">ເປີດຕອນບໍ່ວ່າງກວດ: ລະບົບຢືນຢັນໃຫ້ເອງ ສະເພາະສະລິບທີ່ ✅ ຕົງຄົບ 4 ຂໍ້ ແລະ ຍອດບໍ່ເກີນ <b id="au-max">2,000,000</b> ກີບ · ປິດເອງເມື່ອຮອດເວລາ · ວ່າງແລ້ວຕ້ອງກວດ BCEL ທຸກລາຍການ (ສະລິບປອມອາດຜ່ານໄດ້)</p>
+        <div class="row" id="au-on" style="flex-wrap:wrap;gap:8px">
+          <button class="btn line" data-h="1" style="flex:1">ເປີດ 1 ຊມ</button>
+          <button class="btn line" data-h="2" style="flex:1">ເປີດ 2 ຊມ</button>
+          <button class="btn line" data-h="4" style="flex:1">ເປີດ 4 ຊມ</button>
+        </div>
+        <button class="btn maroon" id="au-off" hidden>⏹ ປິດຢືນຢັນອັດຕະໂນມັດ</button>
+        <div id="au-err" class="msg bad" hidden></div>
+      </div>
+      <div class="card" id="al-card" hidden style="border:2px solid #6b4fd8">
+        <b style="color:var(--maroon);font-size:18px">🤖 ລະບົບຢືນຢັນໃຫ້ແລ້ວ · ລໍຖ້າກວດ BCEL</b>
+        <p class="note">ເປີດ BCEL One ທຽບຍອດ ແລະ ເວລາ · ເງິນເຂົ້າແທ້ ກົດ ✓ · ເງິນບໍ່ເຂົ້າ ກົດ ❌ (ລາຍການຈະກັບໄປ "ລໍຖ້າກວດເງິນ" ລູກຄ້າໃຊ້ຍອດບໍ່ໄດ້)</p>
+        <div id="al-err" class="msg bad" hidden></div>
+        <div id="al-list" style="display:grid;gap:10px"></div>
+      </div>
     <div class="card" id="ck-card" hidden style="border:2px solid #1f7a3a">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="color:var(--maroon);font-size:18px">💳 ລໍຖ້າຢືນຢັນເງິນເຂົ້າ</b><button class="btn line" id="home-refresh" style="width:auto;padding:6px 12px;font-size:15px">ໂຫຼດໃໝ່</button></div>
       <p class="note">ລະບົບອ່ານສະລິບ ແລະ ທຽບກັບລາຍການໃຫ້ແລ້ວ · ເປີດ BCEL One ເບິ່ງວ່າມີເງິນເຂົ້າຍອດນີ້ແທ້ ແລ້ວກົດຢືນຢັນ · ສະລິບປອມເຮັດໃຫ້ຂໍ້ມູນຕົງໄດ້ ຈຶ່ງຕ້ອງເບິ່ງເງິນເຂົ້າທຸກເທື່ອ</p>
@@ -192,6 +209,7 @@ dd.big{font-size:20px;color:var(--maroon)}
       <label class="check"><input type="checkbox" class="ck"> ກວດບັດປະຈຳຕົວແລ້ວ ຊື່ ແລະ ວັນເກີດ ຕົງກັບບິນ</label>
       <label class="check"><input type="checkbox" class="ck"> ກວດນ້ຳໜັກ ແລະ ລາຍການຄຳ ຕົງກັບບິນ</label>
       <label class="check" id="ck-lai"><input type="checkbox" class="ck"> ເກັບຄ່າລາຍທີ່ຮ້ານແລ້ວ (ຄຳຮູບປະພັນ)</label>
+      <label class="check" id="ck-bcel" hidden style="background:#fff4d6;border-color:#f0c860"><input type="checkbox" class="ck"> 🤖 ລະບົບຢືນຢັນເງິນອັດຕະໂນມັດ: ເປີດ BCEL One ກວດແລ້ວ ເງິນເຂົ້າແທ້</label>
     </div>
     <div id="pick-err" class="msg bad" hidden></div>
     <button class="btn big" id="cash-btn" hidden></button>
@@ -324,6 +342,7 @@ function render(o) {
   $('o-appt').textContent = o.appt || 'ບໍ່ໄດ້ນັດ';
   $('o-note').textContent = o.note || ''; $('o-note').hidden = $('o-note-k').hidden = !o.note;
   $('ck-lai').hidden = !o.jewelry;
+  $('ck-bcel').hidden = !o.autoPending;
   document.querySelectorAll('.ck').forEach(c => { c.checked = false; c.disabled = !ready; });
   $('o-checks').hidden = !ready; $('pick-btn').hidden = !ready;
   $('pick-btn').textContent = 'ມອບຄຳແລ້ວ';
@@ -343,7 +362,7 @@ $('pick-btn').onclick = async () => {
   if (!armed) { armed = true; $('pick-btn').textContent = 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນມອບຄຳ'; return; }
   $('pick-btn').disabled = true; err('pick-err');
   try {
-    const j = await post({ action: 'staff_pickup', bill: ORDER.bill });
+    const j = await post({ action: 'staff_pickup', bill: ORDER.bill, bcelOk: !!ORDER.autoPending && $('ck-bcel').querySelector('input').checked });
     $('d-text').textContent = j.order.bill + ' · ' + j.order.name + ' · ' + j.order.item + ' × ' + j.order.qty + ' · ' + (j.order.doneAt || '');
     history.replaceState(null, '', location.pathname);
     show('v-done');
@@ -593,6 +612,8 @@ async function loadHome(force, quiet) {
     const j = await post({ action: 'staff_home', parts: parts, ov: tab === 'sum' ? OV_SCOPE : '', fresh: !!force }, quiet);
     tabAt[tab] = Date.now();
     if ('resets' in j) { err('rs-err'); renderResets(j.resets || []); }
+    if (j.auto) renderAuto(j.auto);
+    if ('autoList' in j) renderAutoList(j.autoList || []);
     if ('checks' in j || 'checksErr' in j) renderChecks(j.checks || [], j.checksErr);
     if ('unpaid' in j) renderUnpaid(j.unpaid || []);
     if ('del' in j) renderDel(j.del || []);
@@ -714,6 +735,42 @@ $('at-btn').onclick = async () => {
   } catch (e) { atMsg(e.message); }
   $('at-btn').textContent = '📎 ແນບສະລິບ'; atReady();
 };
+
+// ---- ຢືນຢັນສະລິບອັດຕະໂນມັດ (31/12/2026) ----
+function renderAuto(a) {
+  $('au-max').textContent = Number(a.max || 0).toLocaleString('en-US');
+  $('au-state').textContent = a.on ? 'ເປີດຢູ່ · ຮອດ ' + a.untilText : 'ປິດ';
+  $('au-state').className = 'pill ' + (a.on ? 'ready' : 'off');
+  $('au-on').hidden = !!a.on; $('au-off').hidden = !a.on;
+}
+async function autoSet(h) {
+  err('au-err');
+  document.querySelectorAll('#au-card button').forEach(b => b.disabled = true);
+  try { const j = await post({ action: 'staff_auto_set', hours: h }); renderAuto(j.auto); }
+  catch (e) { err('au-err', e.message); }
+  document.querySelectorAll('#au-card button').forEach(b => b.disabled = false);
+}
+document.querySelectorAll('#au-on button[data-h]').forEach(b => b.onclick = () => autoSet(Number(b.dataset.h)));
+$('au-off').onclick = () => autoSet(0);
+let alArm = '';
+function renderAutoList(list) {
+  err('al-err'); $('al-card').hidden = !list.length;
+  $('al-list').innerHTML = list.map((x, i) => '<div class="al-item" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:6px">'
+    + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + esc(x.name || '—') + '</b><span class="note">' + esc(x.time) + '</span></div>'
+    + '<div><b style="font-size:22px;color:var(--maroon)">' + kip(x.amount) + '</b> · ' + esc(x.item) + '</div>'
+    + '<div class="note">' + esc(x.id) + ' · ' + esc(x.phone) + ' · ' + esc(x.status) + '</div>'
+    + '<div class="row"><button class="btn maroon" data-ok="' + i + '" style="flex:2">✓ ເງິນເຂົ້າແທ້</button><button class="btn line" data-no="' + i + '" style="flex:1">❌ ເງິນບໍ່ເຂົ້າ</button></div></div>').join('');
+  const act = async (b, x, ok) => {
+    const key = x.id + (ok ? '+' : '-');
+    if (alArm !== key) { alArm = key; b.textContent = ok ? 'ກົດອີກເທື່ອ: ເງິນເຂົ້າແທ້' : 'ກົດອີກເທື່ອ: ເງິນບໍ່ເຂົ້າ'; return; }
+    alArm = ''; b.disabled = true;
+    try { await post({ action: 'staff_auto_ok', id: x.id, ok: ok });
+      b.closest('.al-item').innerHTML = ok ? '<b style="color:#1f7a3a">✓ ' + esc(x.id) + ' ກວດ BCEL ແລ້ວ</b>' : '<b style="color:#b4231d">❌ ' + esc(x.id) + ' ກັບໄປລໍຖ້າກວດເງິນແລ້ວ</b>'; }
+    catch (e) { err('al-err', e.message); b.disabled = false; }
+  };
+  $('al-list').querySelectorAll('button[data-ok]').forEach(b => b.onclick = () => act(b, list[Number(b.dataset.ok)], true));
+  $('al-list').querySelectorAll('button[data-no]').forEach(b => b.onclick = () => act(b, list[Number(b.dataset.no)], false));
+}
 </script>
 </body>
 </html>

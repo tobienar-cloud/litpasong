@@ -147,6 +147,8 @@ function doPost(e) {
     if (body.action === 'staff_del_do') return json_(Object.assign({ ok: true }, staffDelDo_(body)));
     if (body.action === 'staff_cash') return json_(Object.assign({ ok: true }, staffCash_(body)));
     if (body.action === 'staff_unpaid') return json_(Object.assign({ ok: true }, staffUnpaid_(body)));
+    if (body.action === 'staff_auto_set') return json_(Object.assign({ ok: true }, staffAutoSet_(body)));
+    if (body.action === 'staff_auto_ok') return json_(Object.assign({ ok: true }, staffAutoOk_(body)));
     if (body.action === 'staff_attach_slip') return json_(Object.assign({ ok: true }, staffAttachSlip_(body)));
     if (body.action === 'staff_paid_late') return json_(Object.assign({ ok: true }, staffPaidLate_(body)));
     if (body.action === 'reset_start') return json_(Object.assign({ ok: true }, resetStart_(body)));
@@ -514,7 +516,8 @@ function slip_(b) {
   }
   const warn = othersWarn_(o.phone, o.bill, o.total);
   if (warn) { const nc = sh.getRange(o.row, COL['ໝາຍເຫດແອັດມິນ']); nc.setValue(((nc.getValue() || '') + ' ' + warn).trim()); }
-  notify_(o, file.getUrl(), late, Utilities.newBlob(bytes, m[1], o.bill + '.' + ext), warn, chk);
+  const auto = autoTry_('bill', sh, o.row, chk, Number(o.total) || 0, late);
+  notify_(o, file.getUrl(), late, Utilities.newBlob(bytes, m[1], o.bill + '.' + ext), warn, auto ? autoChk_(chk) : chk);
   return publicOrder_(find_(o.bill, b.t));
 }
 
@@ -796,6 +799,7 @@ function staffView_(f) {
     item: g('ລາຍການ'), qty: g('ຈຳນວນ'), grams: g('ນ້ຳໜັກ (g)'), total: Number(g('ຍອດໂອນ (ກີບ)')) || 0,
     created: fmt(g('ເວລາສັ່ງ')), paidAt: fmt(g('ເວລາຢືນຢັນເງິນ')), doneAt: fmt(g('ເວລາຮັບຄຳ')), appt: String(g('ນັດມາຮັບ') || ''),
     note: String(g('ໝາຍເຫດແອັດມິນ') || ''), jewelry: String(g('ລາຍການ')).indexOf('ຮູບປະພັນ') >= 0, photo: photoData,
+    autoPending: autoPending_(g('ໝາຍເຫດແອັດມິນ')),
   };
 }
 
@@ -815,6 +819,11 @@ function staffPickup_(b) {
     const now = String(cell.getValue());
     if (now === STATUS.DONE) throw new Error('ບິນນີ້ມອບຄຳໄປແລ້ວ ຫ້າມມອບຊ້ຳ');
     if (now !== STATUS.READY) throw new Error('ບິນນີ້ຍັງມອບຄຳບໍ່ໄດ້ ສະຖານະ: ' + now);
+    const nc0 = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
+    if (autoPending_(nc0.getValue())) {
+      if (!b.bcelOk) throw new Error('ບິນນີ້ລະບົບຢືນຢັນເງິນອັດຕະໂນມັດ · ເປີດ BCEL One ກວດວ່າເງິນເຂົ້າແທ້ກ່ອນມອບຄຳ');
+      nc0.setValue(nc0.getValue() + ' · ' + AUTO.OK + ' (ຕອນມອບຄຳ ' + staff + ')');
+    }
     cell.setValue(STATUS.DONE);
     stamp_(f.sh.getRange(f.row, COL['ເວລາຮັບຄຳ']));
     const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm:ss');
@@ -1356,7 +1365,7 @@ function saveSlip_(b) {
   slipDupCheck_(sh0, t.id);
   const file = folder_().createFile(Utilities.newBlob(bytes, m[1], t.id + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2])));
   slipDupSave_(sh0, t.id);
-  const chk = slipCheck_(Utilities.newBlob(bytes, m[1], t.id + '.jpg'), { id: t.id, amount: t.amount, from: laoTime_(t.time) });
+  let chk = slipCheck_(Utilities.newBlob(bytes, m[1], t.id + '.jpg'), { id: t.id, amount: t.amount, from: laoTime_(t.time) });
   const sh = saveSheet_();
   sh.getRange(t.row, SCOL['ຜົນກວດສະລິບ']).setValue(chk.text);
   sh.getRange(t.row, SCOL['ສະລິບ']).setValue(file.getUrl());
@@ -1367,6 +1376,7 @@ function saveSlip_(b) {
   if (late) { const nc = sh.getRange(t.row, SCOL['ໝາຍເຫດແອັດມິນ']); nc.setValue(('⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ' + SAVE.PAY_MINUTES + ' ນາທີ ກວດເວລາໂອນໃນສະລິບ ' + (nc.getValue() || '')).trim()); }
   const warn = othersWarn_(t.phone, t.id, t.amount);
   if (warn) { const nc = sh.getRange(t.row, SCOL['ໝາຍເຫດແອັດມິນ']); nc.setValue(((nc.getValue() || '') + ' ' + warn).trim()); }
+  if (autoTry_('save', sh, t.row, chk, t.amount, late)) chk = autoChk_(chk);
   const body = chk.text + '\n' + (warn ? warn + '\n' : '') + (late ? '⚠️ ແນບສະລິບຫຼັງໝົດເວລາ ກວດເວລາໂອນ\n' : '') + 'ອອມເປັນເງິນ: ລາຍການຝາກໃໝ່ ລໍຖ້າກວດເງິນ\n\nເລກລາຍການ: ' + t.id + '\nລູກຄ້າ: ' + t.name + ' ' + t.phone +
     '\nຍອດຝາກ: ' + t.amount.toLocaleString('en-US') + ' ກີບ\nສະລິບ: ' + file.getUrl() +
     '\n\nກວດເງິນເຂົ້າໃນແອັບທະນາຄານ ໃຫ້ຕົງຍອດ ແລ້ວປ່ຽນສະຖານະໃນຊີດ "' + SAVE.SHEET + '" ເປັນ "' + SSTATUS.DEP_OK + '"';
@@ -1397,7 +1407,7 @@ function saveRedeem_(b) {
     row[SCOL['ລາຍການຄຳ'] - 1] = item.name; row[SCOL['ນ້ຳໜັກ (g)'] - 1] = item.grams;
     row[SCOL['ສະຖານະ'] - 1] = SSTATUS.RED_WAIT; row[SCOL['token'] - 1] = token; row[SCOL['pin'] - 1] = a.hash;
     saveSheet_().appendRow(row);
-    saveNotify_('ອອມເປັນເງິນ: ລູກຄ້າແລກເປັນຄຳ\n\nເລກລາຍການ: ' + id + '\nລູກຄ້າ: ' + last.name + ' ' + last.phone +
+    saveNotify_(autoWarn_(last.phone) + 'ອອມເປັນເງິນ: ລູກຄ້າແລກເປັນຄຳ\n\nເລກລາຍການ: ' + id + '\nລູກຄ້າ: ' + last.name + ' ' + last.phone +
       '\nລາຍການ: ' + item.name + '\nລາຄາ ณ ເວລາແລກ: ' + item.price.toLocaleString('en-US') + ' ກີບ (ຫັກຈາກຍອດເງິນແລ້ວ)' +
       '\n\nລູກຄ້າມາຮັບທີ່ຮ້ານ ແລ້ວປ່ຽນສະຖານະເປັນ "' + SSTATUS.RED_DONE + '"');
     return { tx: savePublic_(saveRows_().find(x => x.id === id)), t: token, balance: bal.balance - item.price };
@@ -1441,7 +1451,7 @@ function saveWithdraw_(b) {
     const wsh = saveSheet_();
     wsh.appendRow(row);
     if (qrUrl && b.qrThumb) slipCell_(wsh.getRange(wsh.getLastRow(), SCOL['ຮູບສະລິບ']), b.qrThumb, id + ' QR');
-    saveNotify_('ອອມເປັນເງິນ: ລູກຄ້າຂໍຖອນເງິນ\n\nເລກລາຍການ: ' + id + '\nລູກຄ້າ: ' + last.name + ' ' + last.phone +
+    saveNotify_(autoWarn_(last.phone) + 'ອອມເປັນເງິນ: ລູກຄ້າຂໍຖອນເງິນ\n\nເລກລາຍການ: ' + id + '\nລູກຄ້າ: ' + last.name + ' ' + last.phone +
       '\nຫັກຈາກຍອດເງິນ: ' + amount.toLocaleString('en-US') + ' ກີບ\nຄ່າທຳນຽມ: ' + fee.toLocaleString('en-US') +
       ' ກີບ\nຕ້ອງຈ່າຍໃຫ້ລູກຄ້າ: ' + (amount - fee).toLocaleString('en-US') + ' ກີບ\nທາງ: ' + how +
       '\n\nຈ່າຍແລ້ວ ປ່ຽນສະຖານະເປັນ "' + SSTATUS.WD_DONE + '" ແລະ ວາງຮູບສະລິບໃນຊ່ອງ "ສະລິບໂອນໃຫ້ລູກຄ້າ" (ແຊກ → ຮູບພາບ → ຮູບພາບໃນເຊລ) ລູກຄ້າຈະເຫັນໃນແອັບ');
@@ -2065,6 +2075,8 @@ function staffHome_(b) {
   if (want('checks')) safe('checks', () => items.filter(x => x.status === STATUS.WAIT_CHECK && x.slip).map(x => ({ id: x.id, kind: x.kind, name: x.name, phone: x.phone, amount: x.amount, item: x.item,
     time: x.time, slipAt: x.slipAt instanceof Date ? Utilities.formatDate(x.slipAt, CFG.TZ, 'dd/MM HH:mm') : '', check: x.check || '' })));
   if (want('unpaid')) safe('unpaid', () => items.filter(x => x.status === STATUS.EXPIRED && !x.slip).map(x => { delete x.row; delete x.slipUrl; return x; }));
+  out.auto = autoState_();
+  if (want('checks')) safe('autoList', () => autoList_());
   if (want('resets')) safe('resets', () => staffResets_(b).resets);
   if (want('del')) safe('del', () => staffDelList_(b).list);
   if (b.ov && want('ov')) safe('ov', () => {
@@ -2479,3 +2491,97 @@ function switchGate_() {
   if (String(v[0][0]).trim() === SWITCH.CLOSED) throw new Error(String(v[1][0]).trim() || SWITCH.MSG);
 }
 
+// =====================================================================
+// ---------- ຢືນຢັນສະລິບອັດຕະໂນມັດ (Toby 31/12/2026) ----------
+// ເປີດເປັນຊ່ວງສັ້ນໆ ຈາກໜ້າພະນັກງານ (1–4 ຊົ່ວໂມງ ແລ້ວປິດເອງ) ຕອນບໍ່ວ່າງກວດ
+// ຢືນຢັນໃຫ້ເມື່ອ: ກວດສະລິບ ✅ ຄົບທັງ 4 ຂໍ້ (ຍອດ ຜູ້ຮັບ ເວລາ ເລກອ້າງອີງບໍ່ຊ້ຳ) · ບໍ່ແນບຊ້າ · ຍອດບໍ່ເກີນ AUTO.MAX
+// ທຸກລາຍການທີ່ລະບົບຢືນຢັນ ຕິດປ້າຍ AUTO.TAG ໃນໝາຍເຫດ → ຕ້ອງກວດ BCEL ພາຍຫຼັງ (ໜ້າພະນັກງານ) · ມອບຄຳບໍ່ໄດ້ຈົນກວ່າຈະກົດກວດ BCEL ແລ້ວ
+// ສະລິບປອມ ລະບົບອາດຢືນຢັນຜິດໄດ້ ຈຶ່ງຈຳກັດຍອດ ແລະ ເວລາ
+// =====================================================================
+const AUTO = { PROP: 'AUTO_UNTIL', MAX: 2000000, MAX_HOURS: 4, TAG: '🤖 ລະບົບຢືນຢັນອັດຕະໂນມັດ', OK: '✓ ກວດ BCEL ແລ້ວ' };
+
+function autoUntil_() { return Number(PropertiesService.getScriptProperties().getProperty(AUTO.PROP) || 0); }
+function autoState_() { const u = autoUntil_(); return { on: Date.now() < u, until: u, untilText: u ? Utilities.formatDate(new Date(u), CFG.TZ, 'HH:mm') : '', max: AUTO.MAX }; }
+function autoPending_(note) { const n = String(note || ''); return n.indexOf(AUTO.TAG) >= 0 && n.indexOf(AUTO.OK) < 0 && n.indexOf('❌ ເງິນບໍ່ເຂົ້າ') < 0; }
+
+function autoTry_(kind, sh, row, chk, amount, late) {
+  try {
+    if (Date.now() >= autoUntil_() || !chk || chk.level !== 'ok' || late || !(amount > 0) || amount > AUTO.MAX) return false;
+    const C = kind === 'bill' ? COL : SCOL;
+    const stc = sh.getRange(row, C['ສະຖານະ']);
+    const from = String(stc.getValue()), to = kind === 'bill' ? STATUS.READY : SSTATUS.DEP_OK;
+    stc.setValue(to);
+    stamp_(sh.getRange(row, kind === 'bill' ? COL['ເວລາຢືນຢັນເງິນ'] : SCOL['ເວລາຢືນຢັນ']));
+    const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm:ss');
+    try { const old = stc.getNote(); stc.setNote((old ? old + '\n' : '') + when + '  ' + from + ' → ' + to + '  (' + AUTO.TAG + ')'); } catch (e) {}
+    const nc = sh.getRange(row, C['ໝາຍເຫດແອັດມິນ']);
+    nc.setValue(((nc.getValue() || '') + ' ' + AUTO.TAG + ' ' + when.slice(0, 16) + ' · ລໍຖ້າກວດ BCEL').trim());
+    SpreadsheetApp.flush();
+    return true;
+  } catch (e) { return false; }
+}
+function autoChk_(chk) {
+  const head = '🤖 ລະບົບຢືນຢັນໃຫ້ອັດຕະໂນມັດແລ້ວ (ສະລິບຕົງຄົບ) · ກວດເງິນເຂົ້າ BCEL ພາຍຫຼັງ';
+  return Object.assign({}, chk, { head: head, text: head + ' | ' + chk.items.join(' · '), short: '🤖 ຢືນຢັນອັດຕະໂນມັດແລ້ວ · ກວດ BCEL ພາຍຫຼັງ' });
+}
+// ຖອນເງິນ / ແລກຄຳ: ເຕືອນຖ້າລູກຄ້າມີເງິນຝາກທີ່ລະບົບຢືນຢັນ ແຕ່ຍັງບໍ່ໄດ້ກວດ BCEL
+function autoWarn_(phone) {
+  try {
+    const p8 = phone8_(phone);
+    const xs = saveRows_().filter(x => phone8_(x.phone) === p8 && autoPending_(x.note));
+    if (!xs.length) return '';
+    return '⚠️ ລູກຄ້າມີເງິນຝາກທີ່ລະບົບຢືນຢັນອັດຕະໂນມັດ ຍັງບໍ່ໄດ້ກວດ BCEL: ' + xs.map(x => x.id + ' ' + kipTxt_(x.amount)).join(', ') + ' · ກວດກ່ອນຈ່າຍ\n';
+  } catch (e) { return ''; }
+}
+function autoList_() {
+  const out = [], since = Date.now() - 7 * 86400000;
+  const add = (kind, sh, C) => {
+    const last = sh.getLastRow(); if (last < 2) return;
+    sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues().forEach((r, i) => {
+      const note = r[C['ໝາຍເຫດແອັດມິນ'] - 1];
+      if (!autoPending_(note)) return;
+      const t = r[C[kind === 'bill' ? 'ເວລາສັ່ງ' : 'ເວລາ'] - 1];
+      if (t instanceof Date && t.getTime() < since) return;
+      out.push({ id: r[0], kind: kind, name: r[C['ຊື່ລູກຄ້າ'] - 1], phone: String(r[C['ເບີໂທ'] - 1]).replace(/^'/, ''),
+        amount: Number(r[C[kind === 'bill' ? 'ຍອດໂອນ (ກີບ)' : 'ຈຳນວນເງິນ (ກີບ)'] - 1]) || 0,
+        item: kind === 'bill' ? r[COL['ລາຍການ'] - 1] : 'ອອມເປັນເງິນ', status: r[C['ສະຖານະ'] - 1],
+        check: String(r[C['ຜົນກວດສະລິບ'] - 1] || ''),
+        time: t instanceof Date ? Utilities.formatDate(t, CFG.TZ, 'dd/MM HH:mm') : String(t || '') });
+    });
+  };
+  add('bill', orders_(), COL); add('save', saveSheet_(), SCOL);
+  return out;
+}
+function staffAutoSet_(b) {
+  const staff = staffAuth_(b.pin);
+  const h = Math.max(0, Math.min(AUTO.MAX_HOURS, Number(b.hours) || 0));
+  const P = PropertiesService.getScriptProperties();
+  if (h) P.setProperty(AUTO.PROP, String(Date.now() + h * 3600000)); else P.deleteProperty(AUTO.PROP);
+  const st = autoState_();
+  mailAdmin_((h ? '🤖 ເປີດ' : '⏹ ປິດ') + 'ຢືນຢັນສະລິບອັດຕະໂນມັດ', (h ? 'ເປີດໂດຍ ' + staff + ' ຮອດ ' + st.untilText + ' (ສູງສຸດ ' + kipTxt_(AUTO.MAX) + ' ກີບ/ລາຍການ)' : 'ປິດໂດຍ ' + staff));
+  return { auto: st, staff: staff };
+}
+// ກວດ BCEL ແລ້ວ: ok=true → ເງິນເຂົ້າແທ້ · ok=false → ເງິນບໍ່ເຂົ້າ: ກັບໄປ "ລໍຖ້າກວດເງິນ" (ຖ້າຍັງບໍ່ມອບຄຳ)
+function staffAutoOk_(b) {
+  const staff = staffAuth_(b.pin);
+  const id = String(b.id || '').trim().toUpperCase();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const bill = id.indexOf('LPS') === 0, sh = bill ? orders_() : saveSheet_(), C = bill ? COL : SCOL;
+    const last = sh.getLastRow();
+    const i = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0]).toUpperCase()).indexOf(id) : -1;
+    if (i < 0) throw new Error('ບໍ່ພົບລາຍການ ' + id);
+    const row = i + 2, nc = sh.getRange(row, C['ໝາຍເຫດແອັດມິນ']), stc = sh.getRange(row, C['ສະຖານະ']);
+    if (!autoPending_(nc.getValue())) throw new Error('ລາຍການນີ້ກວດໄປແລ້ວ');
+    const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+    if (b.ok) { nc.setValue(nc.getValue() + ' · ' + AUTO.OK + ' (' + staff + ' ' + when + ')'); return { id: id, ok: true }; }
+    const st = String(stc.getValue()), back = bill ? STATUS.WAIT_CHECK : SSTATUS.DEP_CHECK;
+    if (st !== (bill ? STATUS.READY : SSTATUS.DEP_OK)) throw new Error('ສະຖານະປ່ຽນໄປແລ້ວ (' + st + ') ແກ້ໃນຊີດເອງ');
+    stc.setValue(back);
+    try { const old = stc.getNote(); stc.setNote((old ? old + '\n' : '') + when + '  ' + st + ' → ' + back + '  (ເງິນບໍ່ເຂົ້າ: ' + staff + ')'); } catch (e) {}
+    nc.setValue(nc.getValue() + ' · ❌ ເງິນບໍ່ເຂົ້າ BCEL (' + staff + ' ' + when + ') ກັບໄປລໍຖ້າກວດ');
+    mailAdmin_('❌ ເງິນບໍ່ເຂົ້າ: ' + id, 'ລາຍການ ' + id + ' ທີ່ລະບົບຢືນຢັນອັດຕະໂນມັດ ເງິນບໍ່ເຂົ້າ BCEL · ກັບໄປ "' + back + '" ແລ້ວ · ກວດສະລິບ ອາດເປັນສະລິບປອມ');
+    return { id: id, ok: false };
+  } finally { lock.releaseLock(); }
+}
