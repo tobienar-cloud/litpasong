@@ -122,7 +122,8 @@ function doPost(e) {
     if (body.action === 'staff_confirm') return json_(Object.assign({ ok: true }, staffConfirm_(body)));
     if (body.action === 'staff_slip_img') return json_(Object.assign({ ok: true }, staffSlipImg_(body)));
     if (body.action === 'create') return json_({ ok: true, order: create_(body) });
-    if (body.action === 'order_view') { const o = find_(body.bill, body.t); viewPin_('o' + o.bill, o.phone, o.pin, body.pin); return json_({ ok: true, order: publicOrder_(o) }); }
+    if (body.action === 'order_view') { const o = find_(body.bill, body.t); viewPin_('o' + o.bill, o.phone, o.pin, body.pin); return json_({ ok: true, order: ownerOrder_(publicOrder_(o)) }); }
+    if (body.action === 'order_proxy') return json_({ ok: true, order: orderProxy_(body) });
     if (body.action === 'save_view') { const t = saveFind_(body.id, body.t); viewPin_('s' + t.id, t.phone, t.pin, body.pin); return json_({ ok: true, tx: savePublic_(t) }); }
     if (body.action === 'appt') return json_({ ok: true, order: privOrder_(setAppt_(body), body) });
     if (body.action === 'slip') return json_({ ok: true, order: privOrder_(slip_(body), body) });
@@ -161,6 +162,7 @@ function doPost(e) {
     if (body.action === 'staff_reset_approve') return json_(Object.assign({ ok: true }, staffResetApprove_(body)));
     if (body.action === 'staff_lookup') return json_(Object.assign({ ok: true }, staffLookup_(body)));
     if (body.action === 'staff_pickup') return json_(Object.assign({ ok: true }, staffPickup_(body)));
+    if (body.action === 'staff_proxy') return json_(Object.assign({ ok: true }, staffProxy_(body)));
     if (body.action === 'delete_request') return json_(Object.assign({ ok: true }, deleteRequest_(body)));
     if (/^save_/.test(String(body.action || '')) && !CFG.SAVINGS_OPEN) return json_({ ok: false, error: SAVINGS_CLOSED });
     if (body.action === 'save_deposit') return json_(Object.assign({ ok: true }, saveDeposit_(body)));
@@ -804,13 +806,16 @@ function staffView_(f) {
     created: fmt(g('ເວລາສັ່ງ')), paidAt: fmt(g('ເວລາຢືນຢັນເງິນ')), doneAt: fmt(g('ເວລາຮັບຄຳ')), appt: String(g('ນັດມາຮັບ') || ''),
     note: String(g('ໝາຍເຫດແອັດມິນ') || ''), jewelry: String(g('ລາຍການ')).indexOf('ຮູບປະພັນ') >= 0, photo: photoData,
     autoPending: autoPending_(g('ໝາຍເຫດແອັດມິນ')),
+    proxy: proxyGet_(g('ເລກບິນ')),
   };
 }
 
 function staffLookup_(b) {
   const staff = staffAuth_(b.pin);
   if (!b.bill) return { staff: staff };
-  return { staff: staff, order: staffView_(staffFind_(b.bill)) };
+  const o = staffView_(staffFind_(b.bill));
+  o.qr = qrState_(o.bill, b.tok);
+  return { staff: staff, order: o };
 }
 
 function staffPickup_(b) {
@@ -823,6 +828,12 @@ function staffPickup_(b) {
     const now = String(cell.getValue());
     if (now === STATUS.DONE) throw new Error('ບິນນີ້ມອບຄຳໄປແລ້ວ ຫ້າມມອບຊ້ຳ');
     if (now !== STATUS.READY) throw new Error('ບິນນີ້ຍັງມອບຄຳບໍ່ໄດ້ ສະຖານະ: ' + now);
+    // ກວດຄົນຮັບ (Toby 01/01/2027): ໃບໜ້າ/ບັດ ທຸກເທື່ອ · QR ຕ້ອງສົດຈາກແອັບ ຫຼື ພະນັກງານຢືນຢັນເອງ · ຜູ້ຮັບແທນທີ່ແຈ້ງໄວ້ ບໍ່ຕ້ອງໃຊ້ QR
+    const bill0 = f.r[COL['ເລກບິນ'] - 1], proxy = proxyGet_(bill0), age = qrAge_(bill0, b.tok);
+    const qrFresh = age >= -2 && age <= QRSEC.KEEP;
+    if (!b.faceOk) throw new Error(proxy ? 'ກວດບັດປະຈຳຕົວຂອງຜູ້ຮັບແທນ ' + proxy.name + ' ກ່ອນມອບຄຳ' : 'ກວດໃບໜ້າກັບຮູບໃນແອັບ (ຫຼື ບັດປະຈຳຕົວ) ກ່ອນມອບຄຳ · ຖ້າໜ້ານີ້ບໍ່ມີຊ່ອງກວດ ໃຫ້ໂຫຼດໜ້າໃໝ່');
+    if (!proxy && !qrFresh && !b.qrOk) throw new Error('QR ບໍ່ແມ່ນຈາກແອັບສົດ (ອາດເປັນຮູບແຄັບ ຫຼື ສົ່ງຕໍ່) · ໃຫ້ລູກຄ້າເປີດແອັບແລ້ວສະແກນໃໝ່ ຫຼື ຢືນຢັນກັບເຈົ້າຂອງບິນກ່ອນ');
+    const who = (proxy ? 'ຮັບແທນໂດຍ ' + proxy.name + (proxy.phone ? ' ' + proxy.phone : '') + ' (ກວດບັດ)' : 'ກວດໃບໜ້າແລ້ວ') + (proxy ? '' : qrFresh ? ' · QR ສົດ' : ' · QR ບໍ່ສົດ ພະນັກງານຢືນຢັນ');
     const nc0 = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
     if (autoPending_(nc0.getValue())) {
       if (!b.bcelOk) throw new Error('ບິນນີ້ລະບົບຢືນຢັນເງິນອັດຕະໂນມັດ · ເປີດ BCEL One ກວດວ່າເງິນເຂົ້າແທ້ກ່ອນມອບຄຳ');
@@ -834,13 +845,86 @@ function staffPickup_(b) {
     const old = cell.getNote();
     cell.setNote((old ? old + '\n' : '') + when + '  ' + now + ' → ' + STATUS.DONE + '  (ໜ້າພະນັກງານ: ' + staff + ')');
     const nc = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
-    nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + 'ມອບຄຳໂດຍ ' + staff + ' ' + when);
+    nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + 'ມອບຄຳໂດຍ ' + staff + ' ' + when + ' · ' + who);
     SpreadsheetApp.flush();
-    const dmsg = '✅ ມອບຄຳແລ້ວ: ' + f.r[COL['ເລກບິນ'] - 1] + '\nໂດຍ ' + staff + ' ' + when;
+    const dmsg = '✅ ມອບຄຳແລ້ວ: ' + f.r[COL['ເລກບິນ'] - 1] + '\nໂດຍ ' + staff + ' ' + when + '\n' + who;
     whatsapp_(dmsg);
     mailAdmin_('✅ ມອບຄຳແລ້ວ ' + f.r[COL['ເລກບິນ'] - 1], dmsg);
     return { staff: staff, order: staffView_(staffFind_(b.bill)) };
   } finally { lock.releaseLock(); }
+}
+
+// ---------- ຄວາມປອດໄພ QR ຮັບຄຳ ແລະ ຜູ້ຮັບແທນ (Toby 01/01/2027) ----------
+// QR ໃນແອັບປ່ຽນທຸກນາທີ: "<ນາທີ>.<ລາຍເຊັນ>" · ລາຍເຊັນ = sha256(qrKey|ນາທີ) · qrKey ໃຫ້ສະເພາະເຈົ້າຂອງບິນທີ່ໃສ່ PIN ຖືກ
+// ຮູບແຄັບ ຫຼື QR ທີ່ສົ່ງຕໍ່ ຈະເກົ່າເກີນ 2 ນາທີ → ໜ້າພະນັກງານເຕືອນ · ເກັບລັບໄວ້ທີ່ script property QR_SECRET (ສ້າງເອງເທື່ອທຳອິດ)
+// ຜູ້ຮັບແທນ: script property PROXY_<ເລກບິນ> = {name, phone, by, at}
+const QRSEC = { PROP: 'QR_SECRET', STEP: 60000, FRESH: 2, KEEP: 20 };
+function hex_(bytes) { return bytes.map(x => ('0' + (x & 255).toString(16)).slice(-2)).join(''); }
+function qrSecret_() {
+  const P = PropertiesService.getScriptProperties();
+  let s = P.getProperty(QRSEC.PROP);
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); P.setProperty(QRSEC.PROP, s); }
+  return s;
+}
+function qrKey_(bill) { return hex_(Utilities.computeHmacSha256Signature('qr|' + bill, qrSecret_())).slice(0, 32); }
+function qrSig_(bill, m) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, qrKey_(bill) + '|' + m, Utilities.Charset.UTF_8)).slice(0, 12); }
+// ອາຍຸ QR ເປັນນາທີ · -99 = ບໍ່ມີ ຫຼື ປອມ
+function qrAge_(bill, tok) {
+  const m = /^(\d{6,})\.([0-9a-f]{12})$/.exec(String(tok || ''));
+  if (!m || qrSig_(bill, Number(m[1])) !== m[2]) return -99;
+  return Math.floor(Date.now() / QRSEC.STEP) - Number(m[1]);
+}
+function qrState_(bill, tok) {
+  if (!tok) return { state: 'none' };
+  const a = qrAge_(bill, tok);
+  if (a === -99) return { state: 'bad' };
+  return { state: a >= -2 && a <= QRSEC.FRESH ? 'ok' : 'old', age: a };
+}
+function proxyGet_(bill) {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PROXY_' + bill) || 'null'); } catch (e) { return null; }
+}
+function proxySet_(bill, name, phone, by) {
+  const P = PropertiesService.getScriptProperties();
+  name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  phone = String(phone || '').replace(/[^0-9]/g, '').slice(0, 13);
+  if (!name) { P.deleteProperty('PROXY_' + bill); return null; }
+  const p = { name: name, phone: phone, by: by, at: Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm') };
+  P.setProperty('PROXY_' + bill, JSON.stringify(p));
+  return p;
+}
+// ຂໍ້ມູນເພີ່ມສຳລັບເຈົ້າຂອງບິນ (ໃສ່ PIN ຖືກແລ້ວເທົ່ານັ້ນ)
+function ownerOrder_(order) {
+  const p = proxyGet_(order.bill);
+  return Object.assign({}, order, { qrKey: qrKey_(order.bill), proxy: p ? { name: p.name, phone: p.phone, at: p.at } : null });
+}
+function proxyNote_(bill, text) {
+  try { const f = staffFind_(bill), nc = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']); nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + text); } catch (e) { console.warn('proxyNote_', e); }
+}
+function proxyCheck_(status) {
+  if ([STATUS.DONE, STATUS.SOLD, STATUS.CANCEL, STATUS.EXPIRED].indexOf(status) >= 0) throw new Error('ບິນນີ້ປ່ຽນຜູ້ຮັບແທນບໍ່ໄດ້ແລ້ວ');
+}
+// ລູກຄ້າແຈ້ງຜູ້ຮັບແທນເອງໃນແອັບ (ຕ້ອງໃສ່ PIN)
+function orderProxy_(b) {
+  const o = find_(b.bill, b.t);
+  viewPin_('o' + o.bill, o.phone, o.pin, b.pin);
+  proxyCheck_(o.status);
+  const p = proxySet_(o.bill, b.name, b.phone, 'ເຈົ້າຂອງບິນ (ແອັບ)');
+  proxyNote_(o.bill, p ? '👥 ຜູ້ຮັບແທນ: ' + p.name + (p.phone ? ' ' + p.phone : '') + ' (ແຈ້ງໃນແອັບ ' + p.at + ')' : '👥 ຍົກເລີກຜູ້ຮັບແທນ (ແອັບ)');
+  SpreadsheetApp.flush();
+  return ownerOrder_(publicOrder_(find_(b.bill, b.t)));
+}
+// ພະນັກງານບັນທຶກຜູ້ຮັບແທນ ເມື່ອເຈົ້າຂອງບິນແຈ້ງທາງ WhatsApp ຈາກເບີທີ່ສະໝັກ
+function staffProxy_(b) {
+  const staff = staffAuth_(b.pin);
+  const f = staffFind_(b.bill);
+  proxyCheck_(String(f.r[COL['ສະຖານະ'] - 1]));
+  const bill = f.r[COL['ເລກບິນ'] - 1];
+  const p = proxySet_(bill, b.name, b.phone, 'WhatsApp · ' + staff);
+  proxyNote_(bill, p ? '👥 ຜູ້ຮັບແທນ: ' + p.name + (p.phone ? ' ' + p.phone : '') + ' (ແຈ້ງທາງ WhatsApp · ບັນທຶກໂດຍ ' + staff + ' ' + p.at + ')' : '👥 ຍົກເລີກຜູ້ຮັບແທນ (' + staff + ')');
+  SpreadsheetApp.flush();
+  const o = staffView_(staffFind_(b.bill));
+  o.qr = { state: 'none' };
+  return { staff: staff, order: o };
 }
 
 // ---------- ຕົວຊ່ວຍ ----------
@@ -890,8 +974,9 @@ function appt_(date, slot) {
 function setAppt_(b) {
   const o = find_(b.bill, b.t);
   if ([STATUS.DONE, STATUS.SOLD, STATUS.CANCEL, STATUS.EXPIRED].indexOf(o.status) >= 0) throw new Error('ບິນນີ້ປ່ຽນມື້ມາຮັບບໍ່ໄດ້ແລ້ວ');
-  const appt = appt_(b.pickDate, b.pickTime);
-  if (!appt) throw new Error('ກະລຸນາເລືອກມື້ ແລະ ເວລາ');
+  // ລູກຄ້າຍົກເລີກນັດໄດ້ (Toby 01/01/2027): clear = ລຶບມື້ນັດອອກ ເລືອກໃໝ່ພາຍຫຼັງໄດ້
+  const appt = b.clear ? '' : appt_(b.pickDate, b.pickTime);
+  if (!appt && !b.clear) throw new Error('ກະລຸນາເລືອກມື້ ແລະ ເວລາ');
   orders_().getRange(o.row, COL['ນັດມາຮັບ']).setValue(appt);
   SpreadsheetApp.flush();
   return publicOrder_(find_(b.bill, b.t));
@@ -927,7 +1012,7 @@ function viewPin_(key, phone, stored, pin) {
 }
 // ຄຳຕອບຫຼັງແນບສະລິບ/ນັດມື້: ບໍ່ມີ PIN ຖືກ → ບໍ່ສົ່ງຊື່ ແລະ ເບີ
 function privOrder_(order, b) {
-  try { const o = find_(b.bill, b.t); viewPin_('o' + o.bill, o.phone, o.pin, b.pin); return order; }
+  try { const o = find_(b.bill, b.t); viewPin_('o' + o.bill, o.phone, o.pin, b.pin); return ownerOrder_(order); }
   catch (e) { return Object.assign({}, order, { name: '', phone: '' }); }
 }
 

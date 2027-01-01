@@ -248,8 +248,21 @@ dd.big{font-size:20px;color:var(--maroon)}
       <dt>ນັດມາຮັບ</dt><dd id="o-appt"></dd>
       <dt id="o-note-k">ໝາຍເຫດ</dt><dd id="o-note"></dd>
     </dl>
+    <div id="o-qr" class="msg" hidden></div>
+    <div id="o-proxy" class="msg warn" hidden></div>
+    <details id="px-box" hidden style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff">
+      <summary style="font-weight:700;cursor:pointer">👥 ບັນທຶກຜູ້ຮັບແທນ (ເຈົ້າຂອງບິນແຈ້ງທາງ WhatsApp ຈາກເບີທີ່ສະໝັກ)</summary>
+      <div style="display:grid;gap:8px;margin-top:10px">
+        <input id="px-name" type="text" placeholder="ຊື່ ແລະ ນາມສະກຸນ ຜູ້ຮັບແທນ (ຕາມບັດ)" maxlength="60">
+        <input id="px-phone" type="text" placeholder="ເບີໂທຜູ້ຮັບແທນ (ບໍ່ບັງຄັບ)" inputmode="tel" maxlength="15">
+        <div class="note">ກວດກ່ອນວ່າຂໍ້ຄວາມມາຈາກເບີ <b id="px-owner"></b> ແທ້ · ປ່ອຍຊື່ຫວ່າງ ແລ້ວກົດບັນທຶກ = ຍົກເລີກຜູ້ຮັບແທນ</div>
+        <button class="btn line" id="px-save">ບັນທຶກຜູ້ຮັບແທນ</button>
+        <div id="px-err" class="msg bad" hidden></div>
+      </div>
+    </details>
     <div class="checks" id="o-checks">
-      <label class="check"><input type="checkbox" class="ck"> ກວດບັດປະຈຳຕົວແລ້ວ ຊື່ ແລະ ວັນເກີດ ຕົງກັບບິນ</label>
+      <label class="check" id="ck-face"><input type="checkbox" class="ck"> <span id="ck-face-t"></span></label>
+      <label class="check" id="ck-qr" hidden style="background:#fde8e6;border-color:#e8a09a"><input type="checkbox" class="ck"> <span>QR ບໍ່ແມ່ນຈາກແອັບສົດ: ໃຫ້ລູກຄ້າເປີດແອັບ ແລ້ວສະແກນໃໝ່ ຫຼື ໂທຫາເບີເຈົ້າຂອງບິນ ຢືນຢັນແລ້ວວ່າແມ່ນເຈົ້າຂອງ</span></label>
       <label class="check"><input type="checkbox" class="ck"> ກວດນ້ຳໜັກ ແລະ ລາຍການຄຳ ຕົງກັບບິນ</label>
       <label class="check" id="ck-lai"><input type="checkbox" class="ck"> ເກັບຄ່າລາຍທີ່ຮ້ານແລ້ວ (ຄຳຮູບປະພັນ)</label>
       <label class="check" id="ck-bcel" hidden style="background:#fff4d6;border-color:#f0c860"><input type="checkbox" class="ck"> 🤖 ລະບົບຢືນຢັນເງິນອັດຕະໂນມັດ: ເປີດ BCEL One ກວດແລ້ວ ເງິນເຂົ້າແທ້</label>
@@ -295,6 +308,8 @@ dd.big{font-size:20px;color:var(--maroon)}
 
   <section id="v-done" hidden style="display:grid;gap:14px">
     <div class="done-box"><b>✓ ມອບຄຳສຳເລັດ</b><span id="d-text"></span></div>
+    <a class="btn big" id="d-wa" target="_blank" rel="noopener" style="background:#1f8f4e;color:#fff;text-align:center;text-decoration:none">💬 ແຈ້ງເຈົ້າຂອງບິນທາງ WhatsApp ວ່າຮັບຄຳແລ້ວ</a>
+    <div class="note" style="text-align:center">ກົດສົ່ງທຸກເທື່ອ · ຖ້າເຈົ້າຂອງບໍ່ໄດ້ມາຮັບເອງ ເຂົາຈະຮູ້ທັນທີ</div>
     <button class="btn big" id="done-next">📷 ສະແກນບິນຕໍ່ໄປ</button>
   </section>
 </main></div>
@@ -304,7 +319,9 @@ dd.big{font-size:20px;color:var(--maroon)}
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwZGKzQiZDxkUevDo-4PY_Xt5TtnErjBkAryQ8Sb8N1cwv67FImKLI7E33VxF4jfO361g/exec';
 const $ = id => document.getElementById(id);
 const ST = { READY: 'ຈ່າຍແລ້ວ ພ້ອມຮັບ', DONE: 'ຮັບຄຳແລ້ວ', WAIT_PAY: 'ລໍຖ້າໂອນເງິນ', WAIT_CHECK: 'ລໍຖ້າກວດເງິນ', SOLD: 'ຂາຍຄືນໃຫ້ຮ້ານ' };
-let PIN = '', ORDER = null, stream = null, armed = false;
+let PIN = '', ORDER = null, stream = null, armed = false, TOK = '';
+// QR ໃນແອັບປ່ຽນທຸກນາທີ: ...#LPS-…~<ນາທີ>.<ລາຍເຊັນ> (Toby 01/01/2027)
+function tokFrom(text) { const m = /~(\d{6,}\.[0-9a-f]{12})/i.exec(String(text || '')); return m ? m[1].toLowerCase() : ''; }
 const store = { get(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }, set(k,v){ try { v ? localStorage.setItem(k,v) : localStorage.removeItem(k); } catch(e){} } };
 
 // ແຖບ "ກຳລັງໂຫຼດ" ເທິງສຸດ: ກົດແລ້ວເຫັນທັນທີວ່າລະບົບກຳລັງເຮັດວຽກ ບໍ່ຕ້ອງກົດຊ້ຳ (29/12/2026)
@@ -337,7 +354,7 @@ async function login(pin, silent) {
     $('logout').hidden = false;
     if ($('remember').checked) store.set('lps_staff_pin', pin);
     const b = billFrom(location.hash);
-    if (b) lookup(b); else show('v-scan');
+    if (b) lookup(b, tokFrom(location.hash)); else show('v-scan');
     watchResets();
   } catch (e) {
     PIN = ''; store.set('lps_staff_pin', '');
@@ -348,14 +365,15 @@ $('login-btn').onclick = () => login($('pin').value.trim());
 $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('login-btn').click(); });
 $('logout').onclick = () => { clearInterval(rsTimer); $('rs-card').hidden = true; store.set('lps_staff_pin',''); PIN=''; $('pin').value=''; $('logout').hidden=true; $('who-staff').textContent='ສຳລັບພະນັກງານຮ້ານ'; stopCam(); show('v-login'); };
 
-async function lookup(bill) {
+async function lookup(bill, tok) {
+  TOK = tok || '';
   stopCam(); err('scan-err');
   if (!bill) return err('scan-err', 'ບໍ່ພົບເລກບິນ ກວດອີກຄັ້ງ (ຕົວຢ່າງ LPS-20261128-0001)');
   if (/^LPM-/.test(bill)) return memberOpen(bill);
   if (/^SAV-/.test(bill)) return saveOpen(bill);
   if ($('find-btn').disabled) return;
   $('find-btn').disabled = true; $('find-btn').textContent = 'ກຳລັງຊອກ…';
-  try { const j = await post({ action: 'staff_lookup', bill }); render(j.order); }
+  try { const j = await post({ action: 'staff_lookup', bill, tok: TOK }); render(j.order); }
   catch (e) { show('v-scan'); err('scan-err', e.message); }
   finally { $('find-btn').disabled = false; $('find-btn').textContent = 'ຄົ້ນຫາ'; }
 }
@@ -386,6 +404,22 @@ function render(o) {
   $('o-note').textContent = o.note || ''; $('o-note').hidden = $('o-note-k').hidden = !o.note;
   $('ck-lai').hidden = !o.jewelry;
   $('ck-bcel').hidden = !o.autoPending;
+  // ກວດຄົນຮັບ: ຜູ້ຮັບແທນ → ກວດບັດຂອງຜູ້ຮັບແທນ · ເຈົ້າຂອງ → ໃບໜ້າກັບຮູບ (ຊື່ຫຼິ້ນບໍ່ເປັນຫຍັງ)
+  const px = o.proxy;
+  $('o-proxy').hidden = !px;
+  if (px) $('o-proxy').textContent = '👥 ມີຜູ້ຮັບແທນ: ' + px.name + (px.phone ? ' · ' + px.phone : '') + ' (ແຈ້ງໂດຍ ' + (px.by || '') + ' ' + (px.at || '') + ')';
+  $('ck-face-t').textContent = px ? '👥 ກວດບັດປະຈຳຕົວຂອງຜູ້ຮັບແທນແລ້ວ ຊື່ຕົງກັບ ' + px.name
+    : o.photo ? '👤 ໃບໜ້າຕົງກັບຮູບໃນແອັບ (ເບິ່ງບັດປະຈຳຕົວນຳ)' : '🪪 ລູກຄ້າບໍ່ມີຮູບໃນແອັບ: ກວດບັດປະຈຳຕົວແລ້ວ ວັນເກີດຕົງກັບບິນ';
+  const q = (o.qr && o.qr.state) || 'none', qrBad = ready && !px && q !== 'ok';
+  $('o-qr').hidden = !ready || !!px;
+  $('o-qr').className = 'msg ' + (q === 'ok' ? 'good' : 'bad');
+  $('o-qr').textContent = q === 'ok' ? '✓ QR ສົດຈາກແອັບ (ປ່ຽນທຸກນາທີ)'
+    : q === 'old' ? '⚠️ QR ເກົ່າ ' + o.qr.age + ' ນາທີ: ອາດເປັນຮູບແຄັບ ຫຼື ສົ່ງຕໍ່ · ໃຫ້ລູກຄ້າເປີດແອັບແລ້ວສະແກນໃໝ່'
+    : q === 'bad' ? '⛔ QR ບໍ່ຖືກຕ້ອງ (ອາດປອມ) · ຢ່າມອບຄຳ ຈົນກວ່າຈະຢືນຢັນກັບເຈົ້າຂອງບິນ'
+    : '⚠️ ບໍ່ໄດ້ສະແກນ QR ສົດຈາກແອັບ (ພິມເລກບິນ ຫຼື ແອັບເກົ່າ) · ໃຫ້ລູກຄ້າເປີດແອັບແລ້ວສະແກນ';
+  $('ck-qr').hidden = !qrBad;
+  $('px-box').hidden = !(ready || o.status === ST.WAIT_CHECK || o.status === ST.WAIT_PAY); $('px-box').open = false;
+  $('px-owner').textContent = o.phone || '—'; $('px-name').value = px ? px.name : ''; $('px-phone').value = px ? (px.phone || '') : ''; err('px-err');
   document.querySelectorAll('.ck').forEach(c => { c.checked = false; c.disabled = !ready; });
   $('o-checks').hidden = !ready; $('pick-btn').hidden = !ready;
   $('pick-btn').textContent = 'ມອບຄຳແລ້ວ';
@@ -405,11 +439,25 @@ $('pick-btn').onclick = async () => {
   if (!armed) { armed = true; $('pick-btn').textContent = 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນມອບຄຳ'; return; }
   $('pick-btn').disabled = true; err('pick-err');
   try {
-    const j = await post({ action: 'staff_pickup', bill: ORDER.bill, bcelOk: !!ORDER.autoPending && $('ck-bcel').querySelector('input').checked });
-    $('d-text').textContent = j.order.bill + ' · ' + j.order.name + ' · ' + j.order.item + ' × ' + j.order.qty + ' · ' + (j.order.doneAt || '');
+    const j = await post({ action: 'staff_pickup', bill: ORDER.bill, tok: TOK, bcelOk: !!ORDER.autoPending && $('ck-bcel').querySelector('input').checked,
+      faceOk: $('ck-face').querySelector('input').checked, qrOk: !$('ck-qr').hidden && $('ck-qr').querySelector('input').checked });
+    const d = j.order;
+    $('d-text').textContent = d.bill + ' · ' + d.name + ' · ' + d.item + ' × ' + d.qty + ' · ' + (d.doneAt || '') + (d.proxy ? ' · ຮັບແທນໂດຍ ' + d.proxy.name : '');
+    // ແຈ້ງເຈົ້າຂອງບິນທາງ WhatsApp ວ່າມອບຄຳແລ້ວ (Toby 01/01/2027)
+    const dg = String(d.phone || '').replace(/[^0-9]/g, ''), wa = dg.startsWith('856') ? dg : '856' + dg.replace(/^0/, '');
+    const wmsg = 'ສະບາຍດີ ' + d.name + ' 🙏 ຮ້ານຄຳລິດປະສົງ ແຈ້ງວ່າ ບິນ ' + d.bill + ' (' + d.item + ' × ' + d.qty + ') ມອບຄຳແລ້ວ ເວລາ ' + (d.doneAt || '') +
+      (d.proxy ? '\nຮັບແທນໂດຍ: ' + d.proxy.name : '') + '\n\nຖ້າທ່ານບໍ່ໄດ້ມາຮັບເອງ ຫຼື ບໍ່ໄດ້ໃຫ້ໃຜມາຮັບແທນ ກະລຸນາແຈ້ງຮ້ານທັນທີ\nຂອບໃຈທີ່ໄວ້ວາງໃຈ ຮ້ານຄຳລິດປະສົງ 💛';
+    $('d-wa').hidden = !dg; $('d-wa').href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(wmsg);
     history.replaceState(null, '', location.pathname);
     show('v-done');
   } catch (e) { err('pick-err', e.message); $('pick-btn').disabled = false; armed = false; $('pick-btn').textContent = 'ມອບຄຳແລ້ວ'; }
+};
+// ---- ຜູ້ຮັບແທນ: ເຈົ້າຂອງບິນແຈ້ງທາງ WhatsApp ----
+$('px-save').onclick = async () => {
+  $('px-save').disabled = true; err('px-err');
+  try { const j = await post({ action: 'staff_proxy', bill: ORDER.bill, name: $('px-name').value.trim(), phone: $('px-phone').value.trim() }); TOK = ''; render(j.order); }
+  catch (e) { err('px-err', e.message); }
+  finally { $('px-save').disabled = false; }
 };
 // ---- ຮັບເງິນສົດທີ່ຮ້ານ (ບິນ LPS) ----
 let cashArm = false;
@@ -727,7 +775,7 @@ async function startCam() {
       const code = window.jsQR && jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
       if (code && code.data) {
         const b = billFrom(code.data);
-        if (b) { if (navigator.vibrate) navigator.vibrate(80); $('bill').value = b; return lookup(b); }
+        if (b) { if (navigator.vibrate) navigator.vibrate(80); $('bill').value = b; return lookup(b, tokFrom(code.data)); }
         err('scan-err', 'QR ນີ້ບໍ່ແມ່ນຂອງຮ້ານ (ໃບຈອງ, ບັດສະມາຊິກ ຫຼື ລາຍການຝາກ)');
       }
     }
@@ -741,7 +789,7 @@ function stopCam() {
 }
 $('scan-btn').onclick = startCam;
 $('scan-stop').onclick = stopCam;
-window.addEventListener('hashchange', () => { const b = billFrom(location.hash); if (b && PIN) lookup(b); });
+window.addEventListener('hashchange', () => { const b = billFrom(location.hash); if (b && PIN) lookup(b, tokFrom(location.hash)); });
 
 const saved = store.get('lps_staff_pin');
 if (saved) { $('pin').value = saved; login(saved, true); } else show('v-login');

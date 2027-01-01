@@ -243,6 +243,7 @@ input[type=text],input[type=tel],input[type=password],input[type=date],input[typ
       </div>
       <div id="billqr" aria-label="QR ເລກບິນ"></div>
     </div>
+    <p class="note" style="background:#fff1ec;border:1px solid #e8a09a;border-radius:10px;padding:8px 10px;margin:8px 0">🔒 QR ນີ້ໃຊ້ຮັບຄຳຂອງທ່ານ · ຫ້າມສົ່ງ ຫຼື ແຄັບໜ້າຈໍ QR ໃຫ້ຜູ້ອື່ນ · ຖ້າໂພສລົງສື່ສັງຄົມ ກະລຸນາບັງ QR ໄວ້ · QR ປ່ຽນເອງທຸກນາທີ · ຖ້າໃຫ້ຄົນອື່ນມາຮັບແທນ ກະລຸນາແຈ້ງຮ້ານທາງ WhatsApp ຈາກເບີທີ່ສະໝັກກ່ອນ</p>
     <dl class="kv">
       <dt>ເລກບິນ</dt><dd id="r-bill"></dd>
       <dt>ເວລາສັ່ງ</dt><dd id="r-created"></dd>
@@ -560,9 +561,22 @@ function receiptView() {
   $('r-wa').href = 'https://wa.me/' + ADMIN_WA + '?text=' + encodeURIComponent('ສະບາຍດີ ຂ້ອຍຊື້ຄຳເປັນນ້ຳໜັກ ສົ່ງໃບຈອງ ແລະ ສະລິບ\nເລກບິນ ' + ORDER.bill +
     '\nຊື່ ' + ORDER.name + '\nລາຍການ ' + ORDER.item + ' × ' + ORDER.qty + ' (' + fmtG(ORDER.grams) + ')\nຍອດໂອນ ' + kip(ORDER.total) +
     '\nເວລາສັ່ງ ' + ORDER.created + (ORDER.appt ? '\nນັດມາຮັບ ' + ORDER.appt : '') + '\n' + location.href + '\n(ແນບຮູບແຄັບໜ້າຈໍໃບຈອງ ແລະ ສະລິບໃນແຊັດນີ້)');
-  $('billqr').innerHTML = '';
-  if (window.QRCode) new QRCode($('billqr'), {text: 'https://litpasong.com/staff.html#' + ORDER.bill, width: 116, height: 116, correctLevel: QRCode.CorrectLevel.M});
+  drawBillQr(true);
 }
+// QR ຮັບຄຳປ່ຽນທຸກນາທີ (Toby 01/01/2027) · qrKey ໄດ້ຫຼັງໃສ່ PIN ຖືກ · ຮູບແຄັບຈະເກົ່າ ໜ້າພະນັກງານເຕືອນ
+async function sha256hex(s) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+var QR_M = -1;
+async function drawBillQr(force) {
+  if (!ORDER || !window.QRCode) return;
+  const m = Math.floor(Date.now() / 60000);
+  if (!force && m === QR_M) return;
+  QR_M = m;
+  let v = 'https://litpasong.com/staff.html#' + ORDER.bill;
+  try { if (ORDER.qrKey && window.crypto && crypto.subtle) v += '~' + m + '.' + (await sha256hex(ORDER.qrKey + '|' + m)).slice(0, 12); } catch (e) {}
+  $('billqr').innerHTML = '';
+  new QRCode($('billqr'), {text: v, width: 116, height: 116, correctLevel: QRCode.CorrectLevel.M});
+}
+setInterval(() => drawBillQr(false), 5000);
 $('r-copy').addEventListener('click', () => {
   const b = $('r-copy');
   navigator.clipboard.writeText(location.href).then(() => { b.textContent = 'ກັອບປີ້ແລ້ວ'; setTimeout(() => b.textContent = 'ກັອບປີ້ລິ້ງໃບຈອງ', 1500); }).catch(() => prompt('ກັອບປີ້ລິ້ງນີ້', location.href));
