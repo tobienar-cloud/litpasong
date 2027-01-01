@@ -570,6 +570,7 @@ function onEdit(e) {
     const sh = e.range.getSheet();
     if (sh.getName() === SWITCH.SHEET && e.range.getRow() === AUTO.ROW && e.range.getColumn() === 2) { autoFromSheet_(sh, e.range.getValue()); return; }
     if (sh.getName() === SWITCH.SHEET && e.range.getRow() === SELLSW.ROW && e.range.getColumn() === 2) { sellFromSheet_(sh, e.range.getValue()); return; }
+    if ((sh.getName() === CFG.ORDER_SHEET || sh.getName() === SAVE.SHEET) && e.range.getRow() >= 2 && e.range.getColumn() === bcelCol_(sh)) { bcelFromSheet_(sh, e); return; }
     if (sh.getName() === SAVE.SHEET && e.range.getColumn() === SCOL['ສະຖານະ'] && e.range.getRow() >= 2) {
       const v = e.range.getValue();
       if ((v === SSTATUS.WD_DONE || v === SSTATUS.RED_DONE) && holdSave_(sh, e)) return;
@@ -589,6 +590,35 @@ function onEdit(e) {
     if (v !== STATUS.DONE) sh.getRange(r, COL['ເວລາຮັບຄຳ']).clearContent();
     if (v !== STATUS.SOLD && COL['ເວລາຂາຍຄືນ']) sh.getRange(r, COL['ເວລາຂາຍຄືນ']).clearContent();
   } catch (err) {}
+}
+
+// ---------- ຊ່ອງຕິກ "✅ ກວດ BCEL ເອງ" (Toby 01/01/2027) ----------
+// ຄຳສັ່ງຊື້ ຖັນ AF · ອອມຄຳ ຖັນ W (ຫາຈາກຫົວຖັນ) · ມີຊ່ອງຕິກສະເພາະລາຍການທີ່ລະບົບຢືນຢັນອັດຕະໂນມັດ
+// ຕິກ = ຄືກົດ ✓ ເງິນເຂົ້າແທ້ ໃນໜ້າພະນັກງານ · ກົດ ✓ ຫຼື ປິດບັນຊີຍອດຕົງ ລະບົບຕິກໃຫ້ເອງ
+const BCEL_HEAD = '✅ ກວດ BCEL ເອງ';
+function bcelCol_(sh) {
+  const w = sh.getLastColumn(), h = sh.getRange(1, 1, 1, w).getValues()[0];
+  const i = h.indexOf(BCEL_HEAD);
+  return i >= 0 ? i + 1 : -1;
+}
+function bcelTick_(sh, row, on) {
+  try {
+    const c = bcelCol_(sh); if (c < 0) return;
+    const r = sh.getRange(row, c);
+    if (!r.getDataValidation()) r.insertCheckboxes();
+    r.setValue(!!on);
+  } catch (e) {}
+}
+function bcelFromSheet_(sh, e) {
+  const order = sh.getName() === CFG.ORDER_SHEET, row = e.range.getRow();
+  const nc = sh.getRange(row, order ? COL['ໝາຍເຫດແອັດມິນ'] : SCOL['ໝາຍເຫດແອັດມິນ']);
+  const v = e.range.getValue(), when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+  if (v === true && autoPending_(nc.getValue())) nc.setValue(nc.getValue() + ' · ' + AUTO.OK + ' (ຕິກໃນຊີດ ' + when + ')');
+  else if (v !== true && String(nc.getValue()).indexOf(AUTO.OK) >= 0) {
+    // ເອົາຕິກອອກ ຫຼັງກວດແລ້ວ: ບໍ່ຍົກເລີກການກວດ (ກັນກົດຜິດ) · ຕິກຄືນ ແລະ ແຈ້ງ
+    e.range.setValue(true);
+    try { SpreadsheetApp.getActive().toast('ລາຍການນີ້ກວດ BCEL ແລ້ວ · ຖ້າເງິນບໍ່ເຂົ້າແທ້ ໃຫ້ກົດ ❌ ໃນໜ້າພະນັກງານກ່ອນກວດ ຫຼື ແຈ້ງ Claude', 'ເອົາຕິກອອກບໍ່ໄດ້', 10); } catch (x) {}
+  }
 }
 
 // ---------- ບລັອກເງິນອອກ ຖ້າເງິນເຂົ້າຍັງບໍ່ໄດ້ກວດ BCEL (Toby 01/01/2027) ----------
@@ -866,6 +896,7 @@ function staffPickup_(b) {
     if (autoPending_(nc0.getValue())) {
       if (!b.bcelOk) throw new Error('ບິນນີ້ລະບົບຢືນຢັນເງິນອັດຕະໂນມັດ · ເປີດ BCEL One ກວດວ່າເງິນເຂົ້າແທ້ກ່ອນມອບຄຳ');
       nc0.setValue(nc0.getValue() + ' · ' + AUTO.OK + ' (ຕອນມອບຄຳ ' + staff + ')');
+      bcelTick_(f.sh, f.row, true);
     }
     cell.setValue(STATUS.DONE);
     stamp_(f.sh.getRange(f.row, COL['ເວລາຮັບຄຳ']));
@@ -2774,6 +2805,7 @@ function autoTry_(kind, sh, row, chk, amount, late) {
     try { const old = stc.getNote(); stc.setNote((old ? old + '\n' : '') + when + '  ' + from + ' → ' + to + '  (' + AUTO.TAG + ')'); } catch (e) {}
     const nc = sh.getRange(row, C['ໝາຍເຫດແອັດມິນ']);
     nc.setValue(((nc.getValue() || '') + ' ' + AUTO.TAG + ' ' + when.slice(0, 16) + ' · ລໍຖ້າກວດ BCEL').trim());
+    bcelTick_(sh, row, false);
     SpreadsheetApp.flush();
     if (kind === 'bill') bigBill_(sh, row);
     return true;
@@ -2838,7 +2870,7 @@ function staffAutoOk_(b) {
     const row = i + 2, nc = sh.getRange(row, C['ໝາຍເຫດແອັດມິນ']), stc = sh.getRange(row, C['ສະຖານະ']);
     if (!autoPending_(nc.getValue())) throw new Error('ລາຍການນີ້ກວດໄປແລ້ວ');
     const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
-    if (b.ok) { nc.setValue(nc.getValue() + ' · ' + AUTO.OK + ' (' + staff + ' ' + when + ')'); return { id: id, ok: true }; }
+    if (b.ok) { nc.setValue(nc.getValue() + ' · ' + AUTO.OK + ' (' + staff + ' ' + when + ')'); bcelTick_(sh, row, true); return { id: id, ok: true }; }
     const st = String(stc.getValue()), back = bill ? STATUS.WAIT_CHECK : SSTATUS.DEP_CHECK;
     if (st !== (bill ? STATUS.READY : SSTATUS.DEP_OK)) throw new Error('ສະຖານະປ່ຽນໄປແລ້ວ (' + st + ') ແກ້ໃນຊີດເອງ');
     stc.setValue(back);
@@ -2953,7 +2985,7 @@ function staffReconSave_(b) {
         const i2 = s2.getRange(2, 1, l2 - 1, 1).getValues().map(r => String(r[0])).indexOf(String(x.id));
         if (i2 < 0) return;
         const nc = s2.getRange(i2 + 2, C2['ໝາຍເຫດແອັດມິນ']);
-        if (autoPending_(nc.getValue())) { nc.setValue(nc.getValue() + ' · ' + AUTO.OK + ' (ປິດບັນຊີ ' + day + ' ຍອດຕົງ · ' + staff + ')'); marked++; }
+        if (autoPending_(nc.getValue())) { nc.setValue(nc.getValue() + ' · ' + AUTO.OK + ' (ປິດບັນຊີ ' + day + ' ຍອດຕົງ · ' + staff + ')'); bcelTick_(s2, i2 + 2, true); marked++; }
       } catch (e) {}
     });
     if (!ok) mailAdmin_('❌ ປິດບັນຊີ ' + day + ' ບໍ່ຕົງ', result + '\nຍອດທີ່ຄວນເປັນ ' + kipTxt_(c.expected) + ' · ຍອດຈິງ ' + kipTxt_(actual) + '\nລາຍການ: ' + list);
