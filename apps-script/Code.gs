@@ -596,6 +596,7 @@ function onEdit(e) {
 // ຄຳສັ່ງຊື້ ຖັນ AF · ອອມຄຳ ຖັນ W (ຫາຈາກຫົວຖັນ) · ມີຊ່ອງຕິກສະເພາະລາຍການທີ່ລະບົບຢືນຢັນອັດຕະໂນມັດ
 // ຕິກ = ຄືກົດ ✓ ເງິນເຂົ້າແທ້ ໃນໜ້າພະນັກງານ · ກົດ ✓ ຫຼື ປິດບັນຊີຍອດຕົງ ລະບົບຕິກໃຫ້ເອງ
 const BCEL_HEAD = '✅ ກວດ BCEL ເອງ';
+// ⚠️ ຄຳສັ່ງຊື້ ຖັນ AG = "💬 ແຈ້ງລູກຄ້າ WhatsApp (ຂາຍຄືນ)" ສູດ LET+ARRAYFORMULA ໃນ AG2 (ຂາຍຄືນໃຫ້ຮ້ານ + ລາຄາ > 0 → ✅ ແຈ້ງໂອນແລ້ວ) · ຢ່າຂຽນທັບ AG (Toby 01/01/2027)
 function bcelCol_(sh) {
   const w = sh.getLastColumn(), h = sh.getRange(1, 1, 1, w).getValues()[0];
   const i = h.indexOf(BCEL_HEAD);
