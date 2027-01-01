@@ -910,7 +910,8 @@ function renderSellReqs(list) {
       + (x.autoPending ? '<div class="msg bad">⛔ ຍັງບໍ່ໄດ້ກວດ BCEL · ສົ່ງລາຄາ ແລະ ຂາຍຄືນບໍ່ໄດ້ ຈົນກວ່າຈະກົດ ✓ ເງິນເຂົ້າແທ້ ໃນກາດສີມ່ວງ ແລ້ວໂຫຼດໜ້າໃໝ່</div>' : '')
       + (x.sameDay ? '<div class="msg warn">⚠️ ຊື້ມື້ນີ້ ຂໍຂາຍຄືນມື້ນີ້ · ລະວັງເປັນພິເສດ ກວດເງິນເຂົ້າ BCEL ແລະ ຊື່ບັນຊີໃຫ້ແນ່ນອນ</div>' : '')
       + '<div style="display:grid;gap:6px;background:#fff8e6;border:1px solid #e6c36a;border-radius:10px;padding:10px">'
-      + '<b>💰 ລາຄາຮັບຊື້ຄືນ (ກີບ)</b><input type="text" inputmode="numeric" data-srp="' + i + '" placeholder="ໃສ່ລາຄາ ເຊັ່ນ 1,050,000"' + (x.autoPending ? ' disabled' : '') + '>'
+      + '<b>💰 ລາຄາຮັບຊື້ຄືນ (ກີບ)</b><input type="text" inputmode="numeric" data-srp="' + i + '" placeholder="ໃສ່ລາຄາ ເຊັ່ນ 1,050,000" style="font-size:22px;font-weight:700"' + (x.autoPending ? ' disabled' : '') + '>'
+      + '<div class="note" data-srv="' + i + '" style="font-size:15px"></div>'
       + '<a class="btn maroon" data-srw="' + i + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;opacity:.5;pointer-events:none">💬 ສົ່ງລາຄາ ແລະ ຂໍຢືນຢັນຈາກລູກຄ້າ</a>'
       + '<span class="note">ເປີດ WhatsApp ຂອງລູກຄ້າ ພ້ອມຂໍ້ຄວາມສຳເລັດຮູບ · ກວດແລ້ວກົດສົ່ງ</span></div>'
       + '<div class="row"><a class="btn line" target="_blank" rel="noopener" style="flex:2;text-align:center;text-decoration:none" href="https://wa.me/' + wa + '">💬 ເປີດ WhatsApp ລູກຄ້າ</a>'
@@ -932,8 +933,18 @@ function renderSellReqs(list) {
         + '\nກະລຸນາຕອບ "ຢືນຢັນ" ຖ້າຕົກລົງຂາຍໃນລາຄານີ້\nເມື່ອຢືນຢັນແລ້ວ ຮ້ານຈະໂອນເງິນໃຫ້ ແລະ ບິນນີ້ຈະປິດ ຮັບຄຳບໍ່ໄດ້ອີກ\nລາຄາຄຳປ່ຽນທຸກມື້ ລາຄານີ້ສຳລັບມື້ນີ້ເທົ່ານັ້ນ\n\nຂອບໃຈທີ່ໄວ້ວາງໃຈ ຮ້ານຄຳລິດປະສົງ 💛';
       a.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(msg);
     };
-    inp.addEventListener('input', upd);
-    inp.addEventListener('blur', () => { const n = Number(inp.value.replace(/[^0-9]/g, '')) || 0; if (n) inp.value = n.toLocaleString('en-US'); upd(); });
+    // ໃສ່ຈຸດຄັ່ນຫຼັກພັນໃຫ້ທັນທີທີ່ພິມ ແລະ ອ່ານເປັນຄຳ ກັນພິມເລກສູນຂາດ/ເກີນ (Toby 01/01/2027)
+    const words = n => { const m = Math.floor(n / 1e6), k = Math.floor(n % 1e6 / 1e3), r = n % 1e3;
+      return [m ? m + ' ລ້ານ' : '', k ? k + ' ພັນ' : '', r ? r + '' : ''].filter(Boolean).join(' ') + ' ກີບ'; };
+    const view = $('sr-list').querySelector('[data-srv="' + i + '"]');
+    inp.addEventListener('input', () => {
+      const n = Number(inp.value.replace(/[^0-9]/g, '')) || 0;
+      inp.value = n ? n.toLocaleString('en-US') : '';
+      view.textContent = n ? '= ' + words(n) : '';
+      view.style.color = n > 50000000 ? '#b4231d' : '';
+      if (n > 50000000) view.textContent += ' ⚠️ ກວດຈຳນວນອີກຄັ້ງ';
+      upd();
+    });
   });
   $('sr-list').querySelectorAll('button[data-sr]').forEach(b => b.onclick = async () => {
     const x = list[Number(b.dataset.sr)];
