@@ -879,9 +879,10 @@ function renderSellReqs(list) {
       + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + esc(x.name || '—') + '</b><span class="note">ແຖວ ' + esc(x.row) + '</span></div>'
       + '<div><b>' + esc(x.bill) + '</b> · ' + esc(x.item) + (Number(x.qty) > 1 ? ' × ' + esc(x.qty) : '') + '</div>'
       + '<div class="note">' + esc(x.text) + '</div>'
-      + (x.autoPending ? '<div class="msg bad">⚠️ ບິນນີ້ລະບົບຢືນຢັນອັດຕະໂນມັດ ຍັງບໍ່ໄດ້ກວດ BCEL · ກວດວ່າເງິນເຂົ້າແທ້ ກ່ອນໂອນເງິນຄືນ</div>' : '')
+      + (x.autoPending ? '<div class="msg bad">⛔ ຍັງບໍ່ໄດ້ກວດ BCEL · ສົ່ງລາຄາ ແລະ ຂາຍຄືນບໍ່ໄດ້ ຈົນກວ່າຈະກົດ ✓ ເງິນເຂົ້າແທ້ ໃນກາດສີມ່ວງ ແລ້ວໂຫຼດໜ້າໃໝ່</div>' : '')
+      + (x.sameDay ? '<div class="msg warn">⚠️ ຊື້ມື້ນີ້ ຂໍຂາຍຄືນມື້ນີ້ · ລະວັງເປັນພິເສດ ກວດເງິນເຂົ້າ BCEL ແລະ ຊື່ບັນຊີໃຫ້ແນ່ນອນ</div>' : '')
       + '<div style="display:grid;gap:6px;background:#fff8e6;border:1px solid #e6c36a;border-radius:10px;padding:10px">'
-      + '<b>💰 ລາຄາຮັບຊື້ຄືນ (ກີບ)</b><input type="text" inputmode="numeric" data-srp="' + i + '" placeholder="ໃສ່ລາຄາ ເຊັ່ນ 1,050,000">'
+      + '<b>💰 ລາຄາຮັບຊື້ຄືນ (ກີບ)</b><input type="text" inputmode="numeric" data-srp="' + i + '" placeholder="ໃສ່ລາຄາ ເຊັ່ນ 1,050,000"' + (x.autoPending ? ' disabled' : '') + '>'
       + '<a class="btn maroon" data-srw="' + i + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;opacity:.5;pointer-events:none">💬 ສົ່ງລາຄາ ແລະ ຂໍຢືນຢັນຈາກລູກຄ້າ</a>'
       + '<span class="note">ເປີດ WhatsApp ຂອງລູກຄ້າ ພ້ອມຂໍ້ຄວາມສຳເລັດຮູບ · ກວດແລ້ວກົດສົ່ງ</span></div>'
       + '<div class="row"><a class="btn line" target="_blank" rel="noopener" style="flex:2;text-align:center;text-decoration:none" href="https://wa.me/' + wa + '">💬 ເປີດ WhatsApp ລູກຄ້າ</a>'
@@ -894,7 +895,8 @@ function renderSellReqs(list) {
     const pay = (/ຮັບເງິນ: ([^·]+)/.exec(x.text || '') || [])[1] || '';
     const upd = () => {
       const n = Number(inp.value.replace(/[^0-9]/g, '')) || 0;
-      a.style.opacity = n ? '1' : '.5'; a.style.pointerEvents = n ? 'auto' : 'none';
+      const ok = n && !x.autoPending;
+      a.style.opacity = ok ? '1' : '.5'; a.style.pointerEvents = ok ? 'auto' : 'none';
       const msg = 'ສະບາຍດີ ' + x.name + ' 🙏 ຮ້ານຄຳລິດປະສົງ ໄດ້ຮັບຄຳຂໍຂາຍຄືນແລ້ວ\n\n'
         + '🧾 ບິນ ' + x.bill + '\n' + x.item + (Number(x.qty) > 1 ? ' × ' + x.qty : '') + ' · ນ້ຳໜັກ ' + x.grams + ' g (ທັງບິນ)\n'
         + '💰 ລາຄາຮັບຊື້ຄືນມື້ນີ້: ' + n.toLocaleString('en-US') + ' ກີບ\n'

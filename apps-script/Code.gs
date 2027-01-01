@@ -570,12 +570,14 @@ function onEdit(e) {
     if (sh.getName() === SWITCH.SHEET && e.range.getRow() === AUTO.ROW && e.range.getColumn() === 2) { autoFromSheet_(sh, e.range.getValue()); return; }
     if (sh.getName() === SAVE.SHEET && e.range.getColumn() === SCOL['ສະຖານະ'] && e.range.getRow() >= 2) {
       const v = e.range.getValue();
+      if ((v === SSTATUS.WD_DONE || v === SSTATUS.RED_DONE) && holdSave_(sh, e)) return;
       logStatus_(e);
       if (v === SSTATUS.DEP_OK || v === SSTATUS.RED_DONE || v === SSTATUS.WD_DONE) stamp_(sh.getRange(e.range.getRow(), SCOL['ເວລາຢືນຢັນ']));
       return;
     }
     if (sh.getName() !== CFG.ORDER_SHEET || e.range.getColumn() !== COL['ສະຖານະ'] || e.range.getRow() < 2) return;
     const v = e.range.getValue();
+    if (v === STATUS.SOLD && holdOrder_(sh, e)) return;
     logStatus_(e);
     const r = e.range.getRow();
     if (v === STATUS.READY) stamp_(sh.getRange(r, COL['ເວລາຢືນຢັນເງິນ']));
@@ -585,6 +587,28 @@ function onEdit(e) {
     if (v !== STATUS.DONE) sh.getRange(r, COL['ເວລາຮັບຄຳ']).clearContent();
     if (v !== STATUS.SOLD && COL['ເວລາຂາຍຄືນ']) sh.getRange(r, COL['ເວລາຂາຍຄືນ']).clearContent();
   } catch (err) {}
+}
+
+// ---------- ບລັອກເງິນອອກ ຖ້າເງິນເຂົ້າຍັງບໍ່ໄດ້ກວດ BCEL (Toby 01/01/2027) ----------
+// ລະບົບຢືນຢັນອັດຕະໂນມັດອ່ານແຕ່ສະລິບ · ສະລິບປອມ + ຂໍຂາຍຄືນ/ຖອນ ມື້ດຽວກັນ = ຮ້ານເສຍເງິນແທ້
+// ປ່ຽນສະຖານະເປັນ ຂາຍຄືນ / ຖອນແລ້ວ / ແລກຄຳແລ້ວ ບໍ່ໄດ້ ຈົນກວ່າຈະກວດ BCEL (ກົດ ✓ ໃນໜ້າພະນັກງານ ຫຼື ປິດບັນຊີແລ້ວຍອດຕົງ)
+const HOLD = { MSG: '⛔ ຍັງບໍ່ໄດ້ກວດ BCEL: ກົດ ✓ ເງິນເຂົ້າແທ້ ໃນໜ້າພະນັກງານ (ແຖບ ເງິນເຂົ້າ) ກ່ອນ ແລ້ວຈຶ່ງປ່ຽນສະຖານະ' };
+function holdBack_(e, sh, noteCol, fallback) {
+  e.range.setValue(e.oldValue === undefined || e.oldValue === '' ? fallback : e.oldValue);
+  const nc = sh.getRange(e.range.getRow(), noteCol);
+  const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM HH:mm');
+  nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + HOLD.MSG + ' (' + when + ')');
+  try { SpreadsheetApp.getActive().toast(HOLD.MSG, '⛔ ປ່ຽນສະຖານະບໍ່ໄດ້', 10); } catch (x) {}
+  return true;
+}
+function holdOrder_(sh, e) {
+  const note = sh.getRange(e.range.getRow(), COL['ໝາຍເຫດແອັດມິນ']).getValue();
+  return autoPending_(note) ? holdBack_(e, sh, COL['ໝາຍເຫດແອັດມິນ'], STATUS.READY) : false;
+}
+function holdSave_(sh, e) {
+  const p8 = phone8_(sh.getRange(e.range.getRow(), SCOL['ເບີໂທ']).getValue());
+  const bad = saveRows_().some(x => x.type === STYPE.DEP && x.status === SSTATUS.DEP_OK && phone8_(x.phone) === p8 && autoPending_(x.note));
+  return bad ? holdBack_(e, sh, SCOL['ໝາຍເຫດແອັດມິນ'], e.range.getValue() === SSTATUS.RED_DONE ? SSTATUS.RED_WAIT : SSTATUS.WD_WAIT) : false;
 }
 
 // ບັນທຶກເວລາ ວັນ/ເດືອນ/ປີ ຊົ່ວໂມງ:ນາທີ:ວິນາທີ
@@ -965,7 +989,8 @@ function sellReqList_() {
     const at = note.lastIndexOf(SELLREQ.TAG);
     if (at < 0 || String(g('ສະຖານະ')) !== STATUS.READY || note.lastIndexOf(SELLREQ.OK) > at) return;
     out.push({ bill: g('ເລກບິນ'), name: String(g('ຊື່ລູກຄ້າ') || ''), phone: String(g('ເບີໂທ') || '').replace(/^'/, ''), item: String(g('ລາຍການ') || ''),
-      qty: g('ຈຳນວນ'), grams: g('ນ້ຳໜັກ (g)'), row: i + 2, text: note.slice(at + SELLREQ.TAG.length).split(' | ')[0].trim(), autoPending: autoPending_(note) });
+      qty: g('ຈຳນວນ'), grams: g('ນ້ຳໜັກ (g)'), row: i + 2,
+      sameDay: g('ເວລາສັ່ງ') instanceof Date && Utilities.formatDate(g('ເວລາສັ່ງ'), CFG.TZ, 'yyyyMMdd') === Utilities.formatDate(new Date(), CFG.TZ, 'yyyyMMdd'), text: note.slice(at + SELLREQ.TAG.length).split(' | ')[0].trim(), autoPending: autoPending_(note) });
   });
   return out;
 }
