@@ -28,14 +28,13 @@ button:disabled{opacity:.4}
 #home img{width:210px}#home h1{font:800 28px/1.4 LpLao,sans-serif;margin:0;color:var(--gold)}#home p{margin:0;color:var(--muted);max-width:330px}
 .btn{display:flex;align-items:center;justify-content:center;font-size:20px;min-height:62px;padding:10px 34px;border-radius:16px}
 .btn input{position:absolute;opacity:0;width:1px;height:1px}
-.top,.tools,.edit{display:flex;gap:8px;padding:8px 12px;align-items:center}
+.top,.edit{display:flex;gap:8px;padding:8px 12px;align-items:center}
 .top{justify-content:space-between}#pos{font-weight:700;min-width:54px;text-align:center}
 #wrap{flex:1;min-height:0;position:relative;background:#0d0903}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #hint{position:absolute;left:12px;right:12px;bottom:10px;text-align:center;pointer-events:none}#hint span{background:#000b;border-radius:10px;padding:6px 14px;display:inline-block}
-.tools button{flex:1}.tools [aria-pressed=true]{background:var(--gold);color:#2b1c02}
 .edit{min-height:62px}.edit input{flex:1;min-width:0;accent-color:var(--gold);height:40px}
-#styles{display:flex;gap:10px;flex:1}#styles button{width:46px;padding:0;border-width:3px}#styles [aria-pressed=true]{border-color:#7db7ff}
+#styles{display:flex;gap:7px;flex:1}#styles button{flex:1;max-width:62px;min-height:52px;padding:3px;border-width:3px;display:flex;align-items:center;justify-content:center}#styles img{width:100%;max-width:44px;pointer-events:none}#styles [aria-pressed=true]{border-color:#7db7ff}
 #done .list{flex:1;overflow:auto;display:flex;flex-wrap:wrap;gap:10px;padding:12px;justify-content:center;align-content:flex-start}
 #done img{max-width:100%;max-height:62vh;border-radius:8px;-webkit-user-select:auto;user-select:auto}
 #done .list.many img{width:calc(50% - 5px)}
@@ -54,9 +53,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 <section id="editor" class="page" hidden>
   <div class="top"><button id="back">ອອກ</button><button id="prev" aria-label="ຮູບກ່ອນ">‹</button><span id="pos"></span><button id="next" aria-label="ຮູບຕໍ່ໄປ">›</button><button id="finish" class="main">ແລ້ວ</button></div>
   <div id="wrap"><canvas id="cv"></canvas><div id="hint"><span id="hintT"></span></div></div>
-  <div class="edit" id="selRow" hidden><small>ໜາ</small><input id="th" type="range" min="2" max="60" step="0.5" aria-label="ຄວາມໜາ"><button id="del">ລຶບແຖບ</button></div>
+  <div class="edit" id="selRow" style="visibility:hidden"><small>ໜາ</small><input id="th" type="range" min="1.5" max="90" step="0.5" aria-label="ຄວາມໜາ"><button id="del">ລຶບແຖບ</button></div>
   <div class="edit" id="styRow"><div id="styles"></div><button id="undo">ກັບຄືນ</button></div>
-  <div class="tools" id="types"></div>
 </section>
 
 <section id="done" class="page" hidden>
@@ -68,12 +66,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 <script>
 'use strict';
 const $=i=>document.getElementById(i);
-const TYPES={phone:['ເບີໂທ','ປິດເບີ'],price:['ລາຄາ','ປິດລາຄາ'],name:['ຊື່','ປິດຊື່']};
-const STY={gold:{g:['#b57a14','#ffe79a','#e2a72c','#fff0b8','#b9801a'],ink:'#3b2403',edge:'#7a5210'},
+const STY={red:{g:['#7d0910','#d3222a','#a30d17','#dc3038','#7d0910'],ink:'#ffd766',edge:'#f0b92b'},
+  redlogo:{g:['#f3e3bd','#fffdf5','#fbf0d2','#fffdf5','#efdcae'],ink:'#c3121c',edge:'#c3121c'},
+  gold:{g:['#b57a14','#ffe79a','#e2a72c','#fff0b8','#b9801a'],ink:'#3b2403',edge:'#7a5210'},
   pearl:{g:['#e6d8b8','#fffdf5','#f4e9cf','#fffdf5','#e0cfa8'],ink:'#a8730f',edge:'#c9962f'},
   black:{g:['#0e0a04','#3a2d14','#171007','#3a2d14','#0e0a04'],ink:'#f2c552',edge:'#d9a53a'}};
 const MAX=2600;
-let shots=[],cur=0,img=null,type='phone',style='gold',sel=-1,view={s:1,x:0,y:0},outs=[],busy=false;
+let shots=[],cur=0,img=null,style='gold',sel=-1,view={s:1,x:0,y:0},outs=[],busy=false;
 try{const s=localStorage.getItem('lp_hide_style');if(STY[s])style=s;}catch(e){}
 const logo=new Image();const logoReady=new Promise(r=>{logo.onload=r;logo.onerror=r;});logo.src='logo.png';
 const fontReady=document.fonts.load('800 40px LpLao','ປິດ').catch(()=>{});
@@ -104,15 +103,10 @@ function bar(x,it,W,sty){
   const rows=Math.max(1,Math.round(t/(W*.085))),h=t/rows;
   x.strokeStyle=S.ink;x.globalAlpha=.1;x.lineWidth=Math.max(.5,h*.03);x.beginPath();
   for(let p=-L/2-t;p<L/2+t;p+=Math.max(2,h*.16)){x.moveTo(p,t/2);x.lineTo(p+t,-t/2);}x.stroke();x.globalAlpha=1;
-  const k=tint(S.ink),lh=h*.72,lw=lh*(k.width/k.height),label=TYPES[it.k][1];
-  x.font='800 '+h*.44+'px LpLao,"Noto Sans Lao",sans-serif';x.fillStyle=S.ink;x.textBaseline='middle';x.textAlign='left';
-  const tw=x.measureText(label).width,gap=h*.3,unit=lw+gap+tw+gap*1.6;
-  for(let i=0;i<rows;i++){
-    const cy=-t/2+h*(i+.5);
-    if(L<unit){const f=Math.min(1,L*.86/lw);x.drawImage(k,-lw*f/2,cy-lh*f/2,lw*f,lh*f);continue;}
-    const n=Math.floor(L/unit),st=-(n*unit-gap*1.6)/2;
-    for(let j=0;j<n;j++){const px=st+j*unit;if(i%2){x.fillText(label,px,cy+h*.02);x.drawImage(k,px+tw+gap,cy-lh/2,lw,lh);}else{x.drawImage(k,px,cy-lh/2,lw,lh);x.fillText(label,px+lw+gap,cy+h*.02);}}
-  }
+  // Logos only, one size, in rows that are offset like bricks
+  const k=tint(S.ink),f=Math.min(1,L*.84/(h*.76*k.width/k.height)),lh=h*.76*f,lw=lh*(k.width/k.height),unit=lw*1.18;
+  const n=Math.max(1,Math.floor((L*.98)/unit));
+  for(let i=0;i<rows;i++){const m=rows>1&&i%2&&n>1?n-1:n,cy=-t/2+h*(i+.5);for(let j=0;j<m;j++)x.drawImage(k,(j-(m-1)/2)*unit-lw/2,cy-lh/2,lw,lh);}
   x.restore();
   path();x.strokeStyle=S.edge;x.lineWidth=Math.max(1,W*.0028);x.stroke();x.restore();
 }
@@ -130,10 +124,9 @@ function paint(){
 }
 function ui(){
   $('pos').textContent=(cur+1)+' / '+shots.length;$('prev').disabled=cur===0;$('next').disabled=cur===shots.length-1;
-  const it=shot()&&shot().items[sel];$('selRow').hidden=!it;$('styRow').hidden=!!it;if(it)$('th').value=it.t*100;
+  const it=shot()&&shot().items[sel];$('selRow').style.visibility=it?'visible':'hidden';if(it)$('th').value=it.t*100;
   $('undo').disabled=!shot()||!shot().items.length;
-  $('hintT').textContent=it?'ລາກແຖບເພື່ອຍ້າຍ · ລາກຈຸດເພື່ອປັບ':'ລາກນິ້ວທັບ'+TYPES[type][0]+'ເພື່ອປິດ · 2 ນິ້ວເພື່ອຊູມ';
-  for(const b of $('types').children)b.setAttribute('aria-pressed',b.dataset.k===type);
+  $('hintT').textContent=it?'ກາງ/ຫຸບ 2 ນິ້ວເພື່ອປັບຂະໜາດໂລໂກ້':'ລາກນິ້ວທັບບ່ອນທີ່ຈະປິດ · 2 ນິ້ວເພື່ອຊູມຮູບ';
   for(const b of $('styles').children)b.setAttribute('aria-pressed',b.dataset.k===style);
   draw();
 }
@@ -158,18 +151,25 @@ const two=()=>{const[a,b]=[...pts.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)
 cv.addEventListener('pointerdown',e=>{
   if(!img)return;try{cv.setPointerCapture(e.pointerId);}catch(_){}
   const q=loc(e);pts.set(e.pointerId,q);
-  if(pts.size===2){if(act&&act.fresh){shot().items.pop();sel=-1;}act=null;pinch={...two(),v:{...view}};ui();return;}
+  if(pts.size===2){
+    // Two fingers resize the selected bar; with none selected they zoom the photo
+    let keep=-1;
+    if(act&&act.fresh){shot().items.pop();sel=-1;keep=act.prev;}else if(act&&act.wait)keep=act.prev;else if(act){const it=shot().items[sel];it.a=act.o.a;it.b=act.o.b;keep=sel;}
+    act=null;pinch={...two(),v:{...view}};const it=shot().items[keep];if(it){sel=keep;pinch.o={a:{...it.a},b:{...it.b},t:it.t};}ui();return;}
   if(pts.size>2)return;
   const h=hit(q.x,q.y),p=pic(q.x,q.y);
   if(h){sel=h.i;const it=shot().items[sel];act={part:h.part,p,o:{a:{...it.a},b:{...it.b}}};}
-  else{act={wait:true,p,q};sel=-1;}
+  else{act={wait:true,p,q,prev:sel};sel=-1;}
   ui();
 });
 cv.addEventListener('pointermove',e=>{
   if(!pts.has(e.pointerId)||!img)return;const q=loc(e);pts.set(e.pointerId,q);
-  if(pinch){if(pts.size<2)return;const n=two(),base=Math.min(cw/img.width,ch/img.height),s=Math.max(base*.8,Math.min(base*10,pinch.v.s*n.d/pinch.d)),k=s/pinch.v.s;view={s,x:n.x-(pinch.x-pinch.v.x)*k,y:n.y-(pinch.y-pinch.v.y)*k};draw();return;}
+  if(pinch){if(pts.size<2)return;
+    if(pinch.o){const it=shot().items[sel],o=pinch.o,n=two(),k=Math.max(.015/o.t,Math.min(.9/o.t,n.d/pinch.d)),u=view.s*img.width,mx=(o.a.x+o.b.x)/2,my=(o.a.y+o.b.y)/2,dx=(n.x-pinch.x)/u,dy=(n.y-pinch.y)/u;
+      for(const e of['a','b'])it[e]={x:mx+(o[e].x-mx)*k+dx,y:my+(o[e].y-my)*k+dy};it.t=o.t*k;draw();return;}
+    const n=two(),base=Math.min(cw/img.width,ch/img.height),s=Math.max(base*.8,Math.min(base*10,pinch.v.s*n.d/pinch.d)),k=s/pinch.v.s;view={s,x:n.x-(pinch.x-pinch.v.x)*k,y:n.y-(pinch.y-pinch.v.y)*k};draw();return;}
   if(!act)return;const p=pic(q.x,q.y);
-  if(act.wait){if(Math.hypot(q.x-act.q.x,q.y-act.q.y)<10)return;shot().items.push({k:type,a:act.p,b:p,t:Math.max(.02,Math.min(.25,34/view.s/img.width))});act={part:'b',fresh:true,p:act.p,o:{a:act.p,b:p}};sel=shot().items.length-1;}
+  if(act.wait){if(Math.hypot(q.x-act.q.x,q.y-act.q.y)<10)return;shot().items.push({a:act.p,b:p,t:Math.max(.02,Math.min(.25,34/view.s/img.width))});act={part:'b',fresh:true,prev:act.prev,p:act.p,o:{a:act.p,b:p}};sel=shot().items.length-1;}
   const it=shot().items[sel];if(!it)return;
   if(act.part==='m'){const dx=p.x-act.p.x,dy=p.y-act.p.y;it.a={x:act.o.a.x+dx,y:act.o.a.y+dy};it.b={x:act.o.b.x+dx,y:act.o.b.y+dy};}else it[act.part]=p;
   draw();
@@ -177,8 +177,7 @@ cv.addEventListener('pointermove',e=>{
 const up=e=>{pts.delete(e.pointerId);if(pinch){if(!pts.size)pinch=null;}else if(!pts.size)act=null;if(!pts.size&&shot())ui();};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 
-for(const k in TYPES){const b=document.createElement('button');b.dataset.k=k;b.textContent=TYPES[k][1];b.onclick=()=>{type=k;sel=-1;ui();};$('types').append(b);}
-for(const k in STY){const b=document.createElement('button');b.dataset.k=k;b.style.background='linear-gradient(135deg,'+STY[k].g.join(',')+')';b.setAttribute('aria-label',{gold:'ສີຄຳ',pearl:'ສີມຸກ',black:'ສີດຳຄຳ'}[k]);b.onclick=()=>{style=k;try{localStorage.setItem('lp_hide_style',k);}catch(e){}ui();};$('styles').append(b);}
+for(const k in STY){const b=document.createElement('button');b.dataset.k=k;b.style.background='linear-gradient(135deg,'+STY[k].g.join(',')+')';logoReady.then(()=>{const m=new Image();m.src=tint(STY[k].ink).toDataURL();m.alt='';b.append(m);});b.setAttribute('aria-label',{red:'ສີແດງ ໂລໂກ້ຄຳ',redlogo:'ໂລໂກ້ແດງ',gold:'ສີຄຳ',pearl:'ສີມຸກ',black:'ສີດຳຄຳ'}[k]);b.onclick=()=>{style=k;try{localStorage.setItem('lp_hide_style',k);}catch(e){}ui();};$('styles').append(b);}
 $('th').oninput=()=>{const it=shot().items[sel];if(it){it.t=$('th').value/100;draw();}};
 $('del').onclick=()=>{shot().items.splice(sel,1);sel=-1;ui();};
 $('undo').onclick=()=>{shot().items.pop();sel=-1;ui();};
