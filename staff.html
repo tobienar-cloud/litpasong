@@ -122,9 +122,15 @@ dd.big{font-size:20px;color:var(--maroon)}
         <button class="btn maroon" id="sw-off" hidden>⏹ ປິດຮັບຊື້ນອກເວລາ</button>
         <div id="sw-err" class="msg bad" hidden></div>
       </div>
+      <div class="card" id="wd-card" hidden style="border:2px solid #1f8f4e">
+        <b style="color:var(--maroon);font-size:18px">💸 ລໍຖ້າຖອນເງິນ · ໂອນໃຫ້ລູກຄ້າ</b>
+        <p class="note">ໂອນຍອດ "ຕ້ອງໂອນ" ເຂົ້າບັນຊີລູກຄ້າ → ແນບສະລິບ → ກົດບັນທຶກ · ລະບົບປ່ຽນເປັນ "ຖອນແລ້ວ" ໃນຊີດໃຫ້ເອງ ແລ້ວກົດແຈ້ງລູກຄ້າທາງ WhatsApp</p>
+        <div id="wd-err" class="msg bad" hidden></div>
+        <div id="wd-list" style="display:grid;gap:10px"></div>
+      </div>
       <div class="card" id="sr-card" hidden style="border:2px solid #c98a12">
         <b style="color:var(--maroon);font-size:18px">📲 ຄຳຂໍຂາຍຄືນຈາກແອັບ</b>
-        <p class="note">ລູກຄ້າສົ່ງຂໍ້ຄວາມທາງ WhatsApp ນຳ · ແຈ້ງລາຄາຮັບຊື້ຄືນ → ໂອນເງິນ → ໃນຊີດ ຄຳສັ່ງຊື້ ແຖວຂອງບິນ: ສະຖານະ "ຂາຍຄືນໃຫ້ຮ້ານ" + ລາຄາຮັບຊື້ຄືນ + ສະລິບໂອນໃຫ້ລູກຄ້າ · ລາຍການຈະຫາຍເອງ</p>
+        <p class="note">① ໃສ່ລາຄາ → ສົ່ງລາຄາ ແລະ ຂໍຢືນຢັນ ② ລູກຄ້າຕອບ "ຢືນຢັນ" → ໂອນເງິນ ③ ແນບສະລິບ → ບັນທຶກ (ລະບົບປ່ຽນເປັນ "ຂາຍຄືນໃຫ້ຮ້ານ" ໃນຊີດໃຫ້ເອງ) ④ ແຈ້ງລູກຄ້າວ່າໂອນແລ້ວ</p>
         <div id="sr-err" class="msg bad" hidden></div>
         <div id="sr-list" style="display:grid;gap:10px"></div>
       </div>
@@ -724,6 +730,7 @@ async function loadHome(force, quiet) {
     if (j.sell) renderSell(j.sell);
     if ('autoList' in j) renderAutoList(j.autoList || []);
     if ('sellReqs' in j) renderSellReqs(j.sellReqs || []);
+    if ('wdList' in j) renderWd(j.wdList || []);
     if ('checks' in j || 'checksErr' in j) renderChecks(j.checks || [], j.checksErr);
     if ('unpaid' in j) renderUnpaid(j.unpaid || []);
     if ('del' in j) renderDel(j.del || []);
@@ -862,6 +869,63 @@ async function autoSet(h) {
 }
 document.querySelectorAll('#au-on button[data-h]').forEach(b => b.onclick = () => autoSet(b.dataset.h === 'close' ? 'close' : Number(b.dataset.h)));
 $('au-off').onclick = () => autoSet(0);
+// ---- 💸 ໂອນເງິນໃຫ້ລູກຄ້າ + ແນບສະລິບ (Toby 01/01/2027) ----
+function payBox(k, i, label) {
+  return '<div style="display:grid;gap:6px;background:#eef8f1;border:1px solid #9fd3b2;border-radius:10px;padding:10px">'
+    + '<b>🏦 ' + esc(label) + '</b>'
+    + '<input type="file" accept="image/*" data-' + k + 'f="' + i + '">'
+    + '<img data-' + k + 'img="' + i + '" hidden style="max-width:160px;border-radius:8px;border:1px solid var(--line)">'
+    + '<button class="btn maroon" data-' + k + 'b="' + i + '" disabled>✅ ໂອນແລ້ວ · ບັນທຶກສະລິບ</button>'
+    + '<div class="msg" data-' + k + 'm="' + i + '" hidden></div></div>';
+}
+const waNum = ph => { const dg = String(ph || '').replace(/[^0-9]/g, ''); return dg.startsWith('856') ? dg : '856' + dg.replace(/^0/, ''); };
+function paidMsg(d) {
+  const thanks = '\n\nຂອບໃຈຫຼາຍໆ ທີ່ໄວ້ວາງໃຈ ຮ້ານຄຳລິດປະສົງ 🙏\nເມື່ອພ້ອມ ກັບມາຊື້ ຫຼື ອອມຄຳນຳກັນໃໝ່ໄດ້ທຸກເວລາ · ອອມເລີ່ມພຽງ 100,000 ກີບ ໃນແອັບ litpasong.com/m ✨\nຮ້ານຍິນດີຕ້ອນຮັບສະເໝີ 💛';
+  const head = 'ສະບາຍດີ ' + d.name + ' 🙏 ຮ້ານຄຳລິດປະສົງ ໂອນເງິນໃຫ້ແລ້ວ ✅\n';
+  return d.kind === 'sell'
+    ? head + 'ຂາຍຄືນ ບິນ ' + d.id + ' · ' + d.item + (Number(d.qty) > 1 ? ' × ' + d.qty : '') + '\n💸 ຍອດໂອນເຂົ້າບັນຊີທ່ານ: ' + kip(d.amount) + '\n\nກະລຸນາກວດເງິນໃນບັນຊີຂອງທ່ານໄດ້ເລີຍ · ຖ້າຍັງບໍ່ໄດ້ຮັບ ແຈ້ງຮ້ານໄດ້ທັນທີ' + thanks
+    : head + 'ລາຍການ ຖອນເງິນ ເລກ ' + d.id + '\n💸 ຍອດໂອນເຂົ້າບັນຊີທ່ານ: ' + kip(d.amount) + '\n(ຖອນ ' + kip(d.gross) + ' − ຄ່າທຳນຽມ ' + kip(d.fee) + ')\n\nກະລຸນາກວດເງິນໃນບັນຊີຂອງທ່ານໄດ້ເລີຍ\n🧾 ເບິ່ງສະລິບໂອນໄດ້ໃນແອັບ: ປະຫວັດ → ຖອນເງິນ → ເບິ່ງສະລິບໂອນ\nຖ້າຍັງບໍ່ໄດ້ຮັບເງິນ ກະລຸນາແຈ້ງຮ້ານໄດ້ເລີຍ' + thanks;
+}
+function wirePay(k, box, list, amountOf, errId) {
+  const imgs = {};
+  box.querySelectorAll('input[data-' + k + 'f]').forEach(inp => inp.onchange = async () => {
+    const i = inp.getAttribute('data-' + k + 'f'), f = inp.files && inp.files[0], btn = box.querySelector('[data-' + k + 'b="' + i + '"]'), pv = box.querySelector('[data-' + k + 'img="' + i + '"]');
+    imgs[i] = ''; btn.disabled = true; pv.hidden = true;
+    if (!f) return;
+    try { imgs[i] = await shrink(f, 1600, 0.85); pv.src = imgs[i]; pv.hidden = false; btn.disabled = false; } catch (e) { err(errId, e.message); }
+  });
+  box.querySelectorAll('button[data-' + k + 'b]').forEach(btn => btn.onclick = async () => {
+    const i = btn.getAttribute('data-' + k + 'b'), x = list[Number(i)], m = box.querySelector('[data-' + k + 'm="' + i + '"]');
+    const amount = amountOf(Number(i));
+    if (k === 'sr' && !(amount > 0)) { m.hidden = false; m.className = 'msg bad'; m.textContent = 'ໃສ່ລາຄາຮັບຊື້ຄືນໃນຊ່ອງຂ້າງເທິງກ່ອນ'; return; }
+    const show = k === 'sr' ? kip(amount) : kip(x.net);
+    if (btn.dataset.arm !== '1') { btn.dataset.arm = '1'; btn.textContent = 'ກົດອີກເທື່ອ: ຢືນຢັນໂອນແລ້ວ ' + show; return; }
+    btn.disabled = true; btn.textContent = 'ກຳລັງບັນທຶກ…';
+    try {
+      const d = await post({ action: 'staff_payout', id: x.bill || x.id, image: imgs[i], amount: amount });
+      const item = btn.closest(k === 'sr' ? '.sr-item' : '.wd-item');
+      item.innerHTML = '<b style="color:#1f7a3a">✓ ' + esc(d.id) + ' · ' + esc(d.name) + ' · ໂອນ ' + kip(d.amount) + ' ບັນທຶກແລ້ວ</b>'
+        + '<div class="note">ຊີດປ່ຽນເປັນ "' + (d.kind === 'sell' ? 'ຂາຍຄືນໃຫ້ຮ້ານ' : 'ຖອນແລ້ວ') + '" ພ້ອມສະລິບແລ້ວ</div>'
+        + '<a class="btn big" target="_blank" rel="noopener" style="background:#1f8f4e;color:#fff;text-align:center;text-decoration:none" href="https://wa.me/' + waNum(d.phone) + '?text=' + encodeURIComponent(paidMsg(d)) + '">💬 ແຈ້ງລູກຄ້າວ່າໂອນແລ້ວ (WhatsApp)</a>';
+    } catch (e) {
+      m.hidden = false; m.className = 'msg bad'; m.textContent = /unknown action/.test(e.message) ? 'ຕ້ອງວາງ Code.gs ໃໝ່ກ່ອນ' : e.message;
+      btn.disabled = false; btn.dataset.arm = ''; btn.textContent = '✅ ໂອນແລ້ວ · ບັນທຶກສະລິບ';
+    }
+  });
+}
+function renderWd(list) {
+  err('wd-err'); $('wd-card').hidden = !list.length;
+  const link = s => esc(s).replace(/(https:\/\/[^\s]+)/g, u => '<a href="' + u + '" target="_blank" rel="noopener">🔳 ເປີດ QR ບັນຊີລູກຄ້າ</a>');
+  $('wd-list').innerHTML = list.map((x, i) => '<div class="wd-item" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:6px">'
+    + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + esc(x.name || '—') + '</b><span class="note">' + esc(x.time) + ' · ແຖວ ' + esc(x.row) + '</span></div>'
+    + '<div>ຕ້ອງໂອນ <b style="font-size:24px;color:var(--maroon)">' + kip(x.net) + '</b></div>'
+    + '<div class="note">' + esc(x.id) + ' · ຖອນ ' + kip(x.amount) + ' − ຄ່າທຳນຽມ ' + kip(x.fee) + ' · ' + esc(x.phone) + '</div>'
+    + '<div class="note">' + link(x.payout) + '</div>'
+    + (x.autoPending ? '<div class="msg bad">⛔ ລູກຄ້າມີເງິນຝາກທີ່ຍັງບໍ່ໄດ້ກວດ BCEL · ກົດ ✓ ໃນກາດສີມ່ວງກ່ອນ ແລ້ວໂຫຼດໜ້າໃໝ່</div>' : payBox('wd', i, 'ໂອນແລ້ວ: ແນບສະລິບ'))
+    + '<a class="btn line" target="_blank" rel="noopener" style="text-align:center;text-decoration:none" href="https://wa.me/' + waNum(x.phone) + '">💬 ເປີດ WhatsApp ລູກຄ້າ</a></div>').join('');
+  wirePay('wd', $('wd-list'), list, () => 0, 'wd-err');
+}
+
 // ---- 📲 ເວລາຮັບຊື້ຄືນ (Toby 01/01/2027) ----
 function renderSell(s) {
   $('sw-hours').textContent = (s.from || '08:00') + '–' + (s.to || '15:30');
@@ -914,6 +978,7 @@ function renderSellReqs(list) {
       + '<div class="note" data-srv="' + i + '" style="font-size:15px"></div>'
       + '<a class="btn maroon" data-srw="' + i + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;opacity:.5;pointer-events:none">💬 ສົ່ງລາຄາ ແລະ ຂໍຢືນຢັນຈາກລູກຄ້າ</a>'
       + '<span class="note">ເປີດ WhatsApp ຂອງລູກຄ້າ ພ້ອມຂໍ້ຄວາມສຳເລັດຮູບ · ກວດແລ້ວກົດສົ່ງ</span></div>'
+      + (x.autoPending ? '' : payBox('sr', i, 'ລູກຄ້າຢືນຢັນແລ້ວ ແລະ ໂອນເງິນແລ້ວ: ແນບສະລິບ (ໃຊ້ລາຄາໃນຊ່ອງຂ້າງເທິງ)'))
       + '<div class="row"><a class="btn line" target="_blank" rel="noopener" style="flex:2;text-align:center;text-decoration:none" href="https://wa.me/' + wa + '">💬 ເປີດ WhatsApp ລູກຄ້າ</a>'
       + '<button class="btn line" data-sr="' + i + '" style="flex:1">ຮັບຊາບແລ້ວ</button></div></div>';
   }).join('');
@@ -946,6 +1011,7 @@ function renderSellReqs(list) {
       upd();
     });
   });
+  wirePay('sr', $('sr-list'), list, i => Number(($('sr-list').querySelector('input[data-srp="' + i + '"]') || {}).value?.replace(/[^0-9]/g, '') || 0), 'sr-err');
   $('sr-list').querySelectorAll('button[data-sr]').forEach(b => b.onclick = async () => {
     const x = list[Number(b.dataset.sr)];
     if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'ກົດອີກເທື່ອ: ເອົາອອກຈາກລາຍການ'; return; }

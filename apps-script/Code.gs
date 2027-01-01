@@ -125,6 +125,7 @@ function doPost(e) {
     if (body.action === 'order_view') { const o = find_(body.bill, body.t); viewPin_('o' + o.bill, o.phone, o.pin, body.pin); return json_({ ok: true, order: ownerOrder_(publicOrder_(o)) }); }
     if (body.action === 'order_proxy') return json_({ ok: true, order: orderProxy_(body) });
     if (body.action === 'sell_request') return json_(Object.assign({ ok: true }, sellRequest_(body)));
+    if (body.action === 'staff_payout') return json_(Object.assign({ ok: true }, staffPayout_(body)));
     if (body.action === 'staff_sell_set') return json_({ ok: true, sell: staffSellSet_(body) });
     if (body.action === 'staff_sellreq_ok') return json_(Object.assign({ ok: true }, staffSellReqOk_(body)));
     if (body.action === 'save_view') { const t = saveFind_(body.id, body.t); viewPin_('s' + t.id, t.phone, t.pin, body.pin); return json_({ ok: true, tx: savePublic_(t) }); }
@@ -1080,6 +1081,70 @@ function staffSellReqOk_(b) {
   proxyNote_(f.r[COL['ເລກບິນ'] - 1], SELLREQ.OK + ' ' + staff + ' ' + Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM HH:mm'));
   SpreadsheetApp.flush();
   return { sellReqs: sellReqList_() };
+}
+
+// ---------- ໂອນເງິນໃຫ້ລູກຄ້າ + ແນບສະລິບ ຈາກໜ້າພະນັກງານ (Toby 01/01/2027) ----------
+// ຂາຍຄືນ (LPS): ໃສ່ລາຄາ + ສະລິບ → ສະຖານະ "ຂາຍຄືນໃຫ້ຮ້ານ" · ຖອນເງິນ (SAV): ສະລິບ → "ຖອນແລ້ວ"
+// ບໍ່ຕ້ອງຫາແຖວໃນຊີດ · ກວດ BCEL ກ່ອນ (ບລັອກຄືກັນກັບໃນຊີດ) · ສະລິບເກັບໃນ Drive ລິ້ງໃສ່ "ສະລິບໂອນໃຫ້ລູກຄ້າ" (ລູກຄ້າເຫັນໃນແອັບ)
+function wdList_() {
+  const test = x => /ທົດສອບ|ບໍ່ແມ່ນລູກຄ້າຈິງ/.test(String(x.name || '') + ' ' + String(x.note || ''));
+  const rows = saveRows_();
+  return rows.filter(x => x.type === STYPE.WD && x.status === SSTATUS.WD_WAIT && !test(x)).map(x => ({
+    id: x.id, name: String(x.name || ''), phone: x.phone, amount: x.amount, fee: x.fee, net: x.amount - x.fee, row: x.row,
+    payout: String(x.payout || ''), time: x.time instanceof Date ? Utilities.formatDate(x.time, CFG.TZ, 'dd/MM HH:mm') : String(x.time || ''),
+    autoPending: rows.some(y => y.type === STYPE.DEP && y.status === SSTATUS.DEP_OK && phone8_(y.phone) === phone8_(x.phone) && autoPending_(y.note)),
+  }));
+}
+function staffPayout_(b) {
+  const staff = staffAuth_(b.pin);
+  const id = String(b.id || '').trim().toUpperCase();
+  if (!/^(LPS|SAV)-\d{8}-\d{4}$/.test(id)) throw new Error('ເລກລາຍການບໍ່ຖືກ');
+  const m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(b.image || ''));
+  if (!m) throw new Error('ກະລຸນາເລືອກຮູບສະລິບທີ່ໂອນໃຫ້ລູກຄ້າ');
+  const bytes = Utilities.base64Decode(m[3]);
+  if (bytes.length > CFG.MAX_IMAGE_BYTES) throw new Error('ຮູບໃຫຍ່ເກີນໄປ');
+  const bill = id.indexOf('LPS') === 0, amount = Math.round(Number(String(b.amount || '').replace(/[^0-9]/g, '')) || 0);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = bill ? orders_() : saveSheet_(), C = bill ? COL : SCOL, last = sh.getLastRow();
+    const i = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0]).toUpperCase()).indexOf(id) : -1;
+    if (i < 0) throw new Error('ບໍ່ພົບລາຍການ ' + id);
+    const row = i + 2, r = sh.getRange(row, 1, 1, (bill ? HEAD : SHEAD).length).getValues()[0], g = h => r[C[h] - 1];
+    const st = String(g('ສະຖານະ')), note = g('ໝາຍເຫດແອັດມິນ');
+    let out;
+    if (bill) {
+      if (st !== STATUS.READY) throw new Error('ບິນນີ້ຂາຍຄືນບໍ່ໄດ້ ສະຖານະ: ' + st);
+      if (autoPending_(note)) throw new Error(HOLD.MSG);
+      if (!(amount > 0)) throw new Error('ໃສ່ລາຄາຮັບຊື້ຄືນ');
+      if (amount > Number(g('ຍອດໂອນ (ກີບ)') || 0) * 2) throw new Error('ລາຄາສູງຜິດປົກກະຕິ (ເກີນ 2 ເທົ່າຂອງລາຄາຊື້) · ກວດຈຳນວນອີກຄັ້ງ');
+    } else {
+      if (String(g('ປະເພດ')) !== STYPE.WD || st !== SSTATUS.WD_WAIT) throw new Error('ລາຍການນີ້ບໍ່ແມ່ນ "ລໍຖ້າຖອນເງິນ" ສະຖານະ: ' + st);
+      const p8 = phone8_(g('ເບີໂທ'));
+      if (saveRows_().some(y => y.type === STYPE.DEP && y.status === SSTATUS.DEP_OK && phone8_(y.phone) === p8 && autoPending_(y.note))) throw new Error(HOLD.MSG);
+    }
+    const ext = m[2] === 'jpeg' ? 'jpg' : m[2];
+    const file = folder_().createFile(Utilities.newBlob(bytes, m[1], id + '-ໂອນໃຫ້ລູກຄ້າ.' + ext));
+    const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+    sh.getRange(row, C['ສະລິບໂອນໃຫ້ລູກຄ້າ']).setValue(file.getUrl());
+    const nc = sh.getRange(row, C['ໝາຍເຫດແອັດມິນ']);
+    if (bill) {
+      sh.getRange(row, C['ລາຄາຮັບຊື້ຄືນ (ກີບ)']).setValue(amount).setNumberFormat('#,##0');
+      sh.getRange(row, C['ສະຖານະ']).setValue(STATUS.SOLD);
+      stamp_(sh.getRange(row, C['ເວລາຂາຍຄືນ']));
+      nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + '💸 ໂອນເງິນຂາຍຄືນ ' + kipTxt_(amount) + ' ກີບ ແນບສະລິບໂດຍ ' + staff + ' ' + when);
+      out = { kind: 'sell', amount: amount };
+    } else {
+      sh.getRange(row, C['ສະຖານະ']).setValue(SSTATUS.WD_DONE);
+      stamp_(sh.getRange(row, C['ເວລາຢືນຢັນ']));
+      const net = (Number(g('ຈຳນວນເງິນ (ກີບ)')) || 0) - (Number(g('ຄ່າທຳນຽມ (ກີບ)')) || 0);
+      nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + '💸 ໂອນເງິນຖອນ ' + kipTxt_(net) + ' ກີບ ແນບສະລິບໂດຍ ' + staff + ' ' + when);
+      out = { kind: 'wd', amount: net, gross: Number(g('ຈຳນວນເງິນ (ກີບ)')) || 0, fee: Number(g('ຄ່າທຳນຽມ (ກີບ)')) || 0 };
+    }
+    try { const stc = sh.getRange(row, C['ສະຖານະ']); stc.setNote((stc.getNote() ? stc.getNote() + '\n' : '') + when + '  ' + st + ' → ' + (bill ? STATUS.SOLD : SSTATUS.WD_DONE) + '  (ໜ້າພະນັກງານ ' + staff + ')'); } catch (e) {}
+    SpreadsheetApp.flush();
+    return Object.assign(out, { id: id, name: String(g('ຊື່ລູກຄ້າ') || ''), phone: String(g('ເບີໂທ') || '').replace(/^'/, ''), item: bill ? String(g('ລາຍການ') || '') : '', qty: bill ? g('ຈຳນວນ') : '', staff: staff });
+  } finally { lock.releaseLock(); }
 }
 
 // ---------- ຕົວຊ່ວຍ ----------
@@ -2327,6 +2392,7 @@ function staffHome_(b) {
   safe('sell', () => sellState_());
   if (want('checks')) safe('autoList', () => autoList_());
   if (want('checks')) safe('sellReqs', () => sellReqList_());
+  if (want('checks')) safe('wdList', () => wdList_());
   if (want('resets')) safe('resets', () => staffResets_(b).resets);
   if (want('del')) safe('del', () => staffDelList_(b).list);
   if (b.ov && want('ov')) safe('ov', () => {
