@@ -729,8 +729,10 @@ async function loadHome(force, quiet) {
     if (j.auto) renderAuto(j.auto);
     if (j.sell) renderSell(j.sell);
     if ('autoList' in j) renderAutoList(j.autoList || []);
-    if ('sellReqs' in j) renderSellReqs(j.sellReqs || []);
-    if ('wdList' in j) renderWd(j.wdList || []);
+    // ບໍ່ວາດໃໝ່ຕອນກຳລັງໃສ່ລາຄາ/ເລືອກສະລິບ ຫຼື ມີປຸ່ມແຈ້ງລູກຄ້າຄ້າງຢູ່ (ໂຫຼດອັດຕະໂນມັດທຸກ 30 ວິ ເຄີຍລຶບອອກ · 01/01/2027)
+    const busyIn = el => el.contains(document.activeElement) || [...el.querySelectorAll('input')].some(i => i.value) || !!el.querySelector('a.big') || !!el.querySelector('.msg.bad:not([hidden])');
+    if ('sellReqs' in j && !busyIn($('sr-list'))) renderSellReqs(j.sellReqs || []);
+    if ('wdList' in j && !busyIn($('wd-list'))) renderWd(j.wdList || []);
     if ('checks' in j || 'checksErr' in j) renderChecks(j.checks || [], j.checksErr);
     if ('unpaid' in j) renderUnpaid(j.unpaid || []);
     if ('del' in j) renderDel(j.del || []);
