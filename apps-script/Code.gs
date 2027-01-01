@@ -125,6 +125,7 @@ function doPost(e) {
     if (body.action === 'order_view') { const o = find_(body.bill, body.t); viewPin_('o' + o.bill, o.phone, o.pin, body.pin); return json_({ ok: true, order: ownerOrder_(publicOrder_(o)) }); }
     if (body.action === 'order_proxy') return json_({ ok: true, order: orderProxy_(body) });
     if (body.action === 'sell_request') return json_(Object.assign({ ok: true }, sellRequest_(body)));
+    if (body.action === 'staff_sell_set') return json_({ ok: true, sell: staffSellSet_(body) });
     if (body.action === 'staff_sellreq_ok') return json_(Object.assign({ ok: true }, staffSellReqOk_(body)));
     if (body.action === 'save_view') { const t = saveFind_(body.id, body.t); viewPin_('s' + t.id, t.phone, t.pin, body.pin); return json_({ ok: true, tx: savePublic_(t) }); }
     if (body.action === 'appt') return json_({ ok: true, order: privOrder_(setAppt_(body), body) });
@@ -568,6 +569,7 @@ function onEdit(e) {
   try {
     const sh = e.range.getSheet();
     if (sh.getName() === SWITCH.SHEET && e.range.getRow() === AUTO.ROW && e.range.getColumn() === 2) { autoFromSheet_(sh, e.range.getValue()); return; }
+    if (sh.getName() === SWITCH.SHEET && e.range.getRow() === SELLSW.ROW && e.range.getColumn() === 2) { sellFromSheet_(sh, e.range.getValue()); return; }
     if (sh.getName() === SAVE.SHEET && e.range.getColumn() === SCOL['ສະຖານະ'] && e.range.getRow() >= 2) {
       const v = e.range.getValue();
       if ((v === SSTATUS.WD_DONE || v === SSTATUS.RED_DONE) && holdSave_(sh, e)) return;
@@ -958,6 +960,7 @@ function staffProxy_(b) {
 // ລາຍການຫາຍເອງເມື່ອສະຖານະປ່ຽນ (ຂາຍຄືນ/ຮັບຄຳ) ຫຼື ພະນັກງານກົດ "ຮັບຊາບແລ້ວ"
 const SELLREQ = { TAG: '📲 ຂໍຂາຍຄືນ', OK: '✓ ຮັບຊາບຂໍຂາຍຄືນ' };
 function sellRequest_(b) {
+  if (!sellState_().open) throw new Error('ໝົດເວລາຮັບຊື້ຄືນ · ເປີດ ' + SELLSW.OPEN + '–' + SELLSW.CLOSE);
   const list = (Array.isArray(b.bills) ? b.bills : []).slice(0, 20);
   if (!list.length) throw new Error('ບໍ່ມີບິນທີ່ຈະຂາຍ');
   const pay = String(b.pay || '').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -980,6 +983,51 @@ function sellRequest_(b) {
   }
   SpreadsheetApp.flush();
   return { bills: done };
+}
+// ---------- ເວລາຮັບຊື້ຄືນ (Toby 01/01/2027) ----------
+// ປົກກະຕິເປີດເອງ 08:00–15:30 (ເວລາຮ້ານ) · ນອກເວລາ ປິດ · ໂຕບີ້ເປີດເອງໄດ້ 1–3 ຊົ່ວໂມງ (ໜ້າພະນັກງານ ຫຼື ແທັບ ຕັ້ງຄ່າລະບົບ ແຖວ 7) ຮອດເວລາປິດເອງ
+const SELLSW = { PROP: 'SELL_UNTIL', ROW: 7, OPEN: '08:00', CLOSE: '15:30', MAX_HOURS: 3,
+  LABEL: '📲 ຮັບຊື້ຄືນນອກເວລາ (ປົກກະຕິ 08:00–15:30 ເປີດເອງ)', OPTS: ['ປິດ (ຕາມເວລາຮ້ານ)', 'ເປີດ 1 ຊົ່ວໂມງ', 'ເປີດ 2 ຊົ່ວໂມງ', 'ເປີດ 3 ຊົ່ວໂມງ'] };
+function sellInHours_() { const hm = Utilities.formatDate(new Date(), CFG.TZ, 'HH:mm'); return hm >= SELLSW.OPEN && hm < SELLSW.CLOSE; }
+function sellState_() {
+  try { const c = CacheService.getScriptCache(); if (!c.get('sellRow')) { sellSheetEnsure_(); c.put('sellRow', '1', 21600); } } catch (e) {}
+  const P = PropertiesService.getScriptProperties();
+  let u = Number(P.getProperty(SELLSW.PROP) || 0);
+  if (u && Date.now() >= u) { P.deleteProperty(SELLSW.PROP); sellSheetWrite_(0, 'ໝົດເວລາ'); u = 0; }
+  const inHours = sellInHours_(), extra = Date.now() < u;
+  return { open: inHours || extra, inHours: inHours, extra: extra, until: u, untilText: u ? Utilities.formatDate(new Date(u), CFG.TZ, 'HH:mm') : '', from: SELLSW.OPEN, to: SELLSW.CLOSE };
+}
+function sellSheetEnsure_() {
+  const sh = switchSheet_(); if (!sh) return null;
+  if (String(sh.getRange(SELLSW.ROW, 1).getValue()) !== SELLSW.LABEL) {
+    sh.getRange(SELLSW.ROW, 1, 2, 2).setValues([[SELLSW.LABEL, SELLSW.OPTS[0]], ['ສະຖານະ ຮັບຊື້ຄືນນອກເວລາ (ລະບົບຂຽນເອງ)', 'ປິດ']]);
+    sh.getRange(SELLSW.ROW, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(SELLSW.OPTS, true).build()).setFontWeight('bold').setFontSize(14);
+    sh.getRange(SELLSW.ROW, 1).setNote('ປົກກະຕິລູກຄ້າກົດຂໍຂາຍຄືນໃນແອັບໄດ້ ' + SELLSW.OPEN + '–' + SELLSW.CLOSE + ' · ນອກເວລາ ເລືອກ "ເປີດ…" ເມື່ອຢາກຮັບຊື້ ຮອດເວລາແລ້ວປິດເອງ');
+  }
+  return sh;
+}
+function sellSheetWrite_(until, why) {
+  try {
+    const sh = sellSheetEnsure_(); if (!sh) return;
+    if (!until) sh.getRange(SELLSW.ROW, 2).setValue(SELLSW.OPTS[0]);
+    sh.getRange(SELLSW.ROW + 1, 2).setValue(until ? '📲 ເປີດຢູ່ ຮອດ ' + Utilities.formatDate(new Date(until), CFG.TZ, 'dd/MM HH:mm')
+      : 'ປິດ' + (why ? ' (' + why + ' ' + Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM HH:mm') + ')' : ''));
+  } catch (e) {}
+}
+function sellFromSheet_(sh, v) {
+  const h = Number((/(\d+)/.exec(String(v || '')) || [])[1] || 0), P = PropertiesService.getScriptProperties();
+  const u = h > 0 ? Date.now() + Math.min(h, SELLSW.MAX_HOURS) * 3600000 : 0;
+  if (u) P.setProperty(SELLSW.PROP, String(u)); else P.deleteProperty(SELLSW.PROP);
+  sh.getRange(SELLSW.ROW + 1, 2).setValue(u ? '📲 ເປີດຢູ່ ຮອດ ' + Utilities.formatDate(new Date(u), CFG.TZ, 'dd/MM HH:mm') : 'ປິດ');
+}
+function staffSellSet_(b) {
+  staffAuth_(b.pin);
+  const h = Math.max(0, Math.min(SELLSW.MAX_HOURS, Number(b.hours) || 0)), P = PropertiesService.getScriptProperties();
+  const u = h ? Date.now() + h * 3600000 : 0;
+  if (u) P.setProperty(SELLSW.PROP, String(u)); else P.deleteProperty(SELLSW.PROP);
+  sellSheetWrite_(u, u ? '' : 'ປິດໂດຍພະນັກງານ');
+  if (u) { try { sellSheetEnsure_().getRange(SELLSW.ROW, 2).setValue(SELLSW.OPTS[h]); } catch (e) {} }
+  return sellState_();
 }
 function sellReqList_() {
   const sh = orders_(), last = sh.getLastRow(), out = [];
@@ -2244,6 +2292,7 @@ function staffHome_(b) {
     time: x.time, slipAt: x.slipAt instanceof Date ? Utilities.formatDate(x.slipAt, CFG.TZ, 'dd/MM HH:mm') : '', check: x.check || '' })));
   if (want('unpaid')) safe('unpaid', () => items.filter(x => x.status === STATUS.EXPIRED && !x.slip).map(x => { delete x.row; delete x.slipUrl; return x; }));
   out.auto = autoState_();
+  safe('sell', () => sellState_());
   if (want('checks')) safe('autoList', () => autoList_());
   if (want('checks')) safe('sellReqs', () => sellReqList_());
   if (want('resets')) safe('resets', () => staffResets_(b).resets);
@@ -2528,7 +2577,7 @@ function profile_(b) {
     throw new Error('ບໍ່ພົບບັນຊີ ກວດເບີໂທ ແລະ PIN ອີກຄັ້ງ · ຍັງບໍ່ເປັນສະມາຊິກ ກົດ ສະໝັກສະມາຊິກໃໝ່');
   }
   cache.remove(key);
-  return { name: name, orders: orders, savings: savings, alerts: deviceSeen_(p8, b.dev, b.devName), points: pointsOf_(p8), member: memberCode_(p8), hasFace: !!faceUrl_(p8), hasInfo: hasInfo_(p8) };
+  return { name: name, orders: orders, savings: savings, alerts: deviceSeen_(p8, b.dev, b.devName), points: pointsOf_(p8), member: memberCode_(p8), hasFace: !!faceUrl_(p8), hasInfo: hasInfo_(p8), sell: sellState_() };
 }
 
 
