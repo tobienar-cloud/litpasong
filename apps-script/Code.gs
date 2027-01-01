@@ -124,6 +124,8 @@ function doPost(e) {
     if (body.action === 'create') return json_({ ok: true, order: create_(body) });
     if (body.action === 'order_view') { const o = find_(body.bill, body.t); viewPin_('o' + o.bill, o.phone, o.pin, body.pin); return json_({ ok: true, order: ownerOrder_(publicOrder_(o)) }); }
     if (body.action === 'order_proxy') return json_({ ok: true, order: orderProxy_(body) });
+    if (body.action === 'sell_request') return json_(Object.assign({ ok: true }, sellRequest_(body)));
+    if (body.action === 'staff_sellreq_ok') return json_(Object.assign({ ok: true }, staffSellReqOk_(body)));
     if (body.action === 'save_view') { const t = saveFind_(body.id, body.t); viewPin_('s' + t.id, t.phone, t.pin, body.pin); return json_({ ok: true, tx: savePublic_(t) }); }
     if (body.action === 'appt') return json_({ ok: true, order: privOrder_(setAppt_(body), body) });
     if (body.action === 'slip') return json_({ ok: true, order: privOrder_(slip_(body), body) });
@@ -925,6 +927,54 @@ function staffProxy_(b) {
   const o = staffView_(staffFind_(b.bill));
   o.qr = { state: 'none' };
   return { staff: staff, order: o };
+}
+
+// ---------- ຄຳຂໍຂາຍຄືນຈາກແອັບ (Toby 01/01/2027) ----------
+// ລູກຄ້າກົດສົ່ງຂໍຂາຍຄືນ → ຂຽນໝາຍເຫດໃນແຖວບິນ + ແຈ້ງ Telegram/WhatsApp ແອັດມິນ + ຂຶ້ນໃນໜ້າພະນັກງານ (ແຖບ ເງິນເຂົ້າ)
+// ລາຍການຫາຍເອງເມື່ອສະຖານະປ່ຽນ (ຂາຍຄືນ/ຮັບຄຳ) ຫຼື ພະນັກງານກົດ "ຮັບຊາບແລ້ວ"
+const SELLREQ = { TAG: '📲 ຂໍຂາຍຄືນ', OK: '✓ ຮັບຊາບຂໍຂາຍຄືນ' };
+function sellRequest_(b) {
+  const list = (Array.isArray(b.bills) ? b.bills : []).slice(0, 20);
+  if (!list.length) throw new Error('ບໍ່ມີບິນທີ່ຈະຂາຍ');
+  const pay = String(b.pay || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const note = String(b.note || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+  const cache = CacheService.getScriptCache();
+  const done = [];
+  list.forEach(x => {
+    const o = find_(x.bill, x.t);
+    viewPin_('o' + o.bill, o.phone, o.pin, b.pin);
+    if (o.status !== STATUS.READY) return;
+    if (cache.get('sellreq_' + o.bill)) { done.push(o.bill); return; }  // ກົດຊ້ຳພາຍໃນ 10 ນາທີ ບໍ່ຂຽນຊ້ຳ
+    cache.put('sellreq_' + o.bill, '1', 600);
+    proxyNote_(o.bill, SELLREQ.TAG + ' ' + when + (pay ? ' · ' + pay : '') + (note ? ' · ໝາຍເຫດ: ' + note : ''));
+    done.push(o.bill);
+  });
+  if (done.length) {
+    const o = find_(list[0].bill, list[0].t);
+    whatsapp_(SELLREQ.TAG + ' (ແອັບ)\n' + o.name + ' · ' + String(o.phone).replace(/^'/, '') + '\nບິນ: ' + done.join(', ') + (pay ? '\n' + pay : '') + '\nກວດ WhatsApp ຂອງລູກຄ້າ ແລະ ແຈ້ງລາຄາຮັບຊື້ຄືນ');
+  }
+  SpreadsheetApp.flush();
+  return { bills: done };
+}
+function sellReqList_() {
+  const sh = orders_(), last = sh.getLastRow(), out = [];
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, HEAD.length).getValues().forEach((r, i) => {
+    const g = h => r[COL[h] - 1], note = String(g('ໝາຍເຫດແອັດມິນ') || '');
+    const at = note.lastIndexOf(SELLREQ.TAG);
+    if (at < 0 || String(g('ສະຖານະ')) !== STATUS.READY || note.lastIndexOf(SELLREQ.OK) > at) return;
+    out.push({ bill: g('ເລກບິນ'), name: String(g('ຊື່ລູກຄ້າ') || ''), phone: String(g('ເບີໂທ') || '').replace(/^'/, ''), item: String(g('ລາຍການ') || ''),
+      qty: g('ຈຳນວນ'), grams: g('ນ້ຳໜັກ (g)'), row: i + 2, text: note.slice(at + SELLREQ.TAG.length).split(' | ')[0].trim(), autoPending: autoPending_(note) });
+  });
+  return out;
+}
+function staffSellReqOk_(b) {
+  const staff = staffAuth_(b.pin);
+  const f = staffFind_(b.bill);
+  proxyNote_(f.r[COL['ເລກບິນ'] - 1], SELLREQ.OK + ' ' + staff + ' ' + Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM HH:mm'));
+  SpreadsheetApp.flush();
+  return { sellReqs: sellReqList_() };
 }
 
 // ---------- ຕົວຊ່ວຍ ----------
@@ -2170,6 +2220,7 @@ function staffHome_(b) {
   if (want('unpaid')) safe('unpaid', () => items.filter(x => x.status === STATUS.EXPIRED && !x.slip).map(x => { delete x.row; delete x.slipUrl; return x; }));
   out.auto = autoState_();
   if (want('checks')) safe('autoList', () => autoList_());
+  if (want('checks')) safe('sellReqs', () => sellReqList_());
   if (want('resets')) safe('resets', () => staffResets_(b).resets);
   if (want('del')) safe('del', () => staffDelList_(b).list);
   if (b.ov && want('ov')) safe('ov', () => {
