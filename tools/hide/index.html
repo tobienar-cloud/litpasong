@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1c1408">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="ປິດຂໍ້ມູນ">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>ປິດຂໍ້ມູນລູກຄ້າ · ລິດປະສົງ</title>
+<style>
+@font-face{font-family:LpLao;src:url(font.ttf);font-weight:800}
+:root{--bg:#1c1408;--card:#2c2110;--gold:#f0c04a;--ink:#fff6dd;--muted:#c9b88d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans Lao",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+button,.btn{font:800 16px/1.3 LpLao,system-ui,sans-serif;color:var(--ink);background:var(--card);border:1px solid #574420;border-radius:12px;min-height:46px;padding:8px 12px;cursor:pointer}
+button:disabled{opacity:.4}
+.main{background:var(--gold);border-color:var(--gold);color:#2b1c02}
+:focus-visible{outline:3px solid #7db7ff;outline-offset:2px}
+.page{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#home{align-items:center;justify-content:center;text-align:center;gap:18px}
+#home img{width:210px}#home h1{font:800 28px/1.4 LpLao,sans-serif;margin:0;color:var(--gold)}#home p{margin:0;color:var(--muted);max-width:330px}
+.btn{display:flex;align-items:center;justify-content:center;font-size:20px;min-height:62px;padding:10px 34px;border-radius:16px}
+.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.top,.tools,.edit{display:flex;gap:8px;padding:8px 12px;align-items:center}
+.top{justify-content:space-between}#pos{font-weight:700;min-width:54px;text-align:center}
+#wrap{flex:1;min-height:0;position:relative;background:#0d0903}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#hint{position:absolute;left:12px;right:12px;bottom:10px;text-align:center;pointer-events:none}#hint span{background:#000b;border-radius:10px;padding:6px 14px;display:inline-block}
+.tools button{flex:1}.tools [aria-pressed=true]{background:var(--gold);color:#2b1c02}
+.edit{min-height:62px}.edit input{flex:1;min-width:0;accent-color:var(--gold);height:40px}
+#styles{display:flex;gap:10px;flex:1}#styles button{width:46px;padding:0;border-width:3px}#styles [aria-pressed=true]{border-color:#7db7ff}
+#done .list{flex:1;overflow:auto;display:flex;flex-wrap:wrap;gap:10px;padding:12px;justify-content:center;align-content:flex-start}
+#done img{max-width:100%;max-height:62vh;border-radius:8px;-webkit-user-select:auto;user-select:auto}
+#done .list.many img{width:calc(50% - 5px)}
+#done p{margin:0;padding:10px 16px;text-align:center}.foot{display:flex;gap:10px;padding:10px 12px}.foot button{flex:1;min-height:56px}
+</style>
+</head>
+<body>
+<section id="home" class="page">
+  <img src="logo.png" alt="ລິດປະສົງ">
+  <h1>ປິດຂໍ້ມູນລູກຄ້າ</h1>
+  <p>ປິດເບີໂທ ລາຄາ ແລະ ຊື່ ໃນຮູບໃບເສັດ</p>
+  <label class="btn main">ເລືອກຮູບ<input id="files" type="file" accept="image/*" multiple></label>
+  <p><small>ຮູບຢູ່ໃນໂທລະສັບນີ້ເທົ່ານັ້ນ ບໍ່ໄດ້ສົ່ງໄປໃສ</small></p>
+</section>
+
+<section id="editor" class="page" hidden>
+  <div class="top"><button id="back">ອອກ</button><button id="prev" aria-label="ຮູບກ່ອນ">‹</button><span id="pos"></span><button id="next" aria-label="ຮູບຕໍ່ໄປ">›</button><button id="finish" class="main">ແລ້ວ</button></div>
+  <div id="wrap"><canvas id="cv"></canvas><div id="hint"><span id="hintT"></span></div></div>
+  <div class="edit" id="selRow" hidden><small>ໜາ</small><input id="th" type="range" min="2" max="60" step="0.5" aria-label="ຄວາມໜາ"><button id="del">ລຶບແຖບ</button></div>
+  <div class="edit" id="styRow"><div id="styles"></div><button id="undo">ກັບຄືນ</button></div>
+  <div class="tools" id="types"></div>
+</section>
+
+<section id="done" class="page" hidden>
+  <p id="doneT"></p>
+  <div class="list" id="list"></div>
+  <div class="foot"><button id="again">ກັບໄປແກ້</button><button id="save" class="main">ບັນທຶກລົງອັລບັ້ມ</button></div>
+</section>
+
+<script>
+'use strict';
+const $=i=>document.getElementById(i);
+const TYPES={phone:['ເບີໂທ','ປິດເບີ'],price:['ລາຄາ','ປິດລາຄາ'],name:['ຊື່','ປິດຊື່']};
+const STY={gold:{g:['#b57a14','#ffe79a','#e2a72c','#fff0b8','#b9801a'],ink:'#3b2403',edge:'#7a5210'},
+  pearl:{g:['#e6d8b8','#fffdf5','#f4e9cf','#fffdf5','#e0cfa8'],ink:'#a8730f',edge:'#c9962f'},
+  black:{g:['#0e0a04','#3a2d14','#171007','#3a2d14','#0e0a04'],ink:'#f2c552',edge:'#d9a53a'}};
+const MAX=2600;
+let shots=[],cur=0,img=null,type='phone',style='gold',sel=-1,view={s:1,x:0,y:0},outs=[],busy=false;
+try{const s=localStorage.getItem('lp_hide_style');if(STY[s])style=s;}catch(e){}
+const logo=new Image();const logoReady=new Promise(r=>{logo.onload=r;logo.onerror=r;});logo.src='logo.png';
+const fontReady=document.fonts.load('800 40px LpLao','ປິດ').catch(()=>{});
+const tints={};
+function tint(c){if(tints[c])return tints[c];const k=document.createElement('canvas');k.width=logo.naturalWidth||1;k.height=logo.naturalHeight||1;const x=k.getContext('2d');if(logo.naturalWidth){x.drawImage(logo,0,0);x.globalCompositeOperation='source-in';x.fillStyle=c;x.fillRect(0,0,k.width,k.height);tints[c]=k;}return k;}
+const show=p=>['home','editor','done'].forEach(i=>$(i).hidden=i!==p);
+const shot=()=>shots[cur];
+
+// Decode one photo to a canvas. Re-drawing it also drops the location data stored in the file.
+async function decode(file){
+  const u=URL.createObjectURL(file);
+  try{const im=new Image();await new Promise((r,j)=>{im.onload=r;im.onerror=j;im.src=u;});
+    const s=Math.min(1,MAX/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c;
+  }finally{URL.revokeObjectURL(u);}
+}
+
+// A bar runs from a to b, t thick. All values are fractions of the photo's width.
+function bar(x,it,W,sty){
+  const S=STY[sty];let dx=(it.b.x-it.a.x)*W,dy=(it.b.y-it.a.y)*W,an=Math.atan2(dy,dx);
+  if(an>Math.PI/2||an<=-Math.PI/2)an+=Math.PI;
+  const t=it.t*W,L=Math.hypot(dx,dy)+t*.5,r=Math.min(t*.2,L*.2,W*.014);
+  x.save();x.translate((it.a.x+it.b.x)/2*W,(it.a.y+it.b.y)/2*W);x.rotate(an);
+  const path=()=>{x.beginPath();x.moveTo(-L/2+r,-t/2);x.arcTo(L/2,-t/2,L/2,t/2,r);x.arcTo(L/2,t/2,-L/2,t/2,r);x.arcTo(-L/2,t/2,-L/2,-t/2,r);x.arcTo(-L/2,-t/2,L/2,-t/2,r);x.closePath();};
+  path();x.fillStyle=S.g[2];x.fill();
+  const g=x.createLinearGradient(-L/2,-t/2,L/2,t/2);S.g.forEach((c,i)=>g.addColorStop(i/4,c));x.fillStyle=g;x.fill();
+  x.save();path();x.clip();
+  const rows=Math.max(1,Math.round(t/(W*.085))),h=t/rows;
+  x.strokeStyle=S.ink;x.globalAlpha=.1;x.lineWidth=Math.max(.5,h*.03);x.beginPath();
+  for(let p=-L/2-t;p<L/2+t;p+=Math.max(2,h*.16)){x.moveTo(p,t/2);x.lineTo(p+t,-t/2);}x.stroke();x.globalAlpha=1;
+  const k=tint(S.ink),lh=h*.72,lw=lh*(k.width/k.height),label=TYPES[it.k][1];
+  x.font='800 '+h*.44+'px LpLao,"Noto Sans Lao",sans-serif';x.fillStyle=S.ink;x.textBaseline='middle';x.textAlign='left';
+  const tw=x.measureText(label).width,gap=h*.3,unit=lw+gap+tw+gap*1.6;
+  for(let i=0;i<rows;i++){
+    const cy=-t/2+h*(i+.5);
+    if(L<unit){const f=Math.min(1,L*.86/lw);x.drawImage(k,-lw*f/2,cy-lh*f/2,lw*f,lh*f);continue;}
+    const n=Math.floor(L/unit),st=-(n*unit-gap*1.6)/2;
+    for(let j=0;j<n;j++){const px=st+j*unit;if(i%2){x.fillText(label,px,cy+h*.02);x.drawImage(k,px+tw+gap,cy-lh/2,lw,lh);}else{x.drawImage(k,px,cy-lh/2,lw,lh);x.fillText(label,px+lw+gap,cy+h*.02);}}
+  }
+  x.restore();
+  path();x.strokeStyle=S.edge;x.lineWidth=Math.max(1,W*.0028);x.stroke();x.restore();
+}
+
+const cv=$('cv'),cx=cv.getContext('2d');let cw=0,ch=0,raf=0;
+function fit(){cw=cv.clientWidth;ch=cv.clientHeight;const d=Math.min(3,devicePixelRatio||1);cv.width=cw*d;cv.height=ch*d;cx.setTransform(d,0,0,d,0,0);if(img){view.s=Math.min(cw/img.width,ch/img.height);view.x=(cw-img.width*view.s)/2;view.y=(ch-img.height*view.s)/2;}draw();}
+const draw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint();});};
+const scr=p=>({x:p.x*img.width*view.s+view.x,y:p.y*img.width*view.s+view.y});
+const pic=(X,Y)=>({x:(X-view.x)/view.s/img.width,y:(Y-view.y)/view.s/img.width});
+function paint(){
+  cx.clearRect(0,0,cw,ch);if(!img||!shot())return;
+  cx.save();cx.translate(view.x,view.y);cx.scale(view.s,view.s);cx.drawImage(img,0,0);shot().items.forEach(i=>bar(cx,i,img.width,style));cx.restore();
+  const it=shot().items[sel];
+  if(it)for(const p of[it.a,it.b]){const q=scr(p);cx.beginPath();cx.arc(q.x,q.y,11,0,7);cx.fillStyle='#fff';cx.fill();cx.lineWidth=4;cx.strokeStyle='#2f7de1';cx.stroke();}
+}
+function ui(){
+  $('pos').textContent=(cur+1)+' / '+shots.length;$('prev').disabled=cur===0;$('next').disabled=cur===shots.length-1;
+  const it=shot()&&shot().items[sel];$('selRow').hidden=!it;$('styRow').hidden=!!it;if(it)$('th').value=it.t*100;
+  $('undo').disabled=!shot()||!shot().items.length;
+  $('hintT').textContent=it?'ລາກແຖບເພື່ອຍ້າຍ · ລາກຈຸດເພື່ອປັບ':'ລາກນິ້ວທັບ'+TYPES[type][0]+'ເພື່ອປິດ · 2 ນິ້ວເພື່ອຊູມ';
+  for(const b of $('types').children)b.setAttribute('aria-pressed',b.dataset.k===type);
+  for(const b of $('styles').children)b.setAttribute('aria-pressed',b.dataset.k===style);
+  draw();
+}
+async function go(i){
+  if(busy)return;busy=true;cur=i;sel=-1;img=null;draw();
+  try{img=await decode(shots[i].file);}catch(e){shots.splice(i,1);busy=false;if(!shots.length){show('home');return;}return go(Math.min(i,shots.length-1));}
+  busy=false;fit();ui();
+}
+
+// Which bar, or which end of the selected bar, is under the finger
+function hit(X,Y){
+  const its=shot().items,s=its[sel];
+  if(s)for(const e of['a','b']){const q=scr(s[e]);if(Math.hypot(q.x-X,q.y-Y)<26)return{i:sel,part:e};}
+  const p=pic(X,Y);
+  for(let i=its.length-1;i>=0;i--){const{a,b,t}=its[i],dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy||1e-9,u=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l2));
+    if(Math.hypot(p.x-a.x-u*dx,p.y-a.y-u*dy)<t/2+4/view.s/img.width)return{i,part:'m'};}
+  return null;
+}
+const pts=new Map();let act=null,pinch=null;
+const loc=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
+const two=()=>{const[a,b]=[...pts.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2};};
+cv.addEventListener('pointerdown',e=>{
+  if(!img)return;try{cv.setPointerCapture(e.pointerId);}catch(_){}
+  const q=loc(e);pts.set(e.pointerId,q);
+  if(pts.size===2){if(act&&act.fresh){shot().items.pop();sel=-1;}act=null;pinch={...two(),v:{...view}};ui();return;}
+  if(pts.size>2)return;
+  const h=hit(q.x,q.y),p=pic(q.x,q.y);
+  if(h){sel=h.i;const it=shot().items[sel];act={part:h.part,p,o:{a:{...it.a},b:{...it.b}}};}
+  else{act={wait:true,p,q};sel=-1;}
+  ui();
+});
+cv.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId)||!img)return;const q=loc(e);pts.set(e.pointerId,q);
+  if(pinch){if(pts.size<2)return;const n=two(),base=Math.min(cw/img.width,ch/img.height),s=Math.max(base*.8,Math.min(base*10,pinch.v.s*n.d/pinch.d)),k=s/pinch.v.s;view={s,x:n.x-(pinch.x-pinch.v.x)*k,y:n.y-(pinch.y-pinch.v.y)*k};draw();return;}
+  if(!act)return;const p=pic(q.x,q.y);
+  if(act.wait){if(Math.hypot(q.x-act.q.x,q.y-act.q.y)<10)return;shot().items.push({k:type,a:act.p,b:p,t:Math.max(.02,Math.min(.25,34/view.s/img.width))});act={part:'b',fresh:true,p:act.p,o:{a:act.p,b:p}};sel=shot().items.length-1;}
+  const it=shot().items[sel];if(!it)return;
+  if(act.part==='m'){const dx=p.x-act.p.x,dy=p.y-act.p.y;it.a={x:act.o.a.x+dx,y:act.o.a.y+dy};it.b={x:act.o.b.x+dx,y:act.o.b.y+dy};}else it[act.part]=p;
+  draw();
+});
+const up=e=>{pts.delete(e.pointerId);if(pinch){if(!pts.size)pinch=null;}else if(!pts.size)act=null;if(!pts.size&&shot())ui();};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+
+for(const k in TYPES){const b=document.createElement('button');b.dataset.k=k;b.textContent=TYPES[k][1];b.onclick=()=>{type=k;sel=-1;ui();};$('types').append(b);}
+for(const k in STY){const b=document.createElement('button');b.dataset.k=k;b.style.background='linear-gradient(135deg,'+STY[k].g.join(',')+')';b.setAttribute('aria-label',{gold:'ສີຄຳ',pearl:'ສີມຸກ',black:'ສີດຳຄຳ'}[k]);b.onclick=()=>{style=k;try{localStorage.setItem('lp_hide_style',k);}catch(e){}ui();};$('styles').append(b);}
+$('th').oninput=()=>{const it=shot().items[sel];if(it){it.t=$('th').value/100;draw();}};
+$('del').onclick=()=>{shot().items.splice(sel,1);sel=-1;ui();};
+$('undo').onclick=()=>{shot().items.pop();sel=-1;ui();};
+$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
+let leave=0;$('back').onclick=()=>{if(shots.some(s=>s.items.length)&&!leave){leave=1;$('back').textContent='ອອກແທ້ບໍ?';setTimeout(()=>{leave=0;$('back').textContent='ອອກ';},2500);return;}leave=0;$('back').textContent='ອອກ';reset();};
+function reset(){outs.forEach(o=>URL.revokeObjectURL(o.url));outs=[];shots=[];img=null;sel=-1;show('home');}
+$('files').onchange=e=>{const l=[...e.target.files];e.target.value='';if(!l.length)return;shots=l.map(file=>({file,items:[]}));show('editor');go(0);};
+
+$('finish').onclick=async()=>{
+  if(busy||!img)return;busy=true;$('finish').disabled=true;await Promise.all([logoReady,fontReady]);
+  outs.forEach(o=>URL.revokeObjectURL(o.url));outs=[];const miss=[];
+  for(let i=0;i<shots.length;i++){
+    $('hintT').textContent='ກຳລັງເຮັດຮູບ '+(i+1)+' / '+shots.length;
+    if(!shots[i].items.length){miss.push(i+1);continue;}
+    try{const c=await decode(shots[i].file),x=c.getContext('2d');shots[i].items.forEach(t=>bar(x,t,c.width,style));
+      const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));c.width=c.height=1;
+      const f=new File([b],'litpasong-'+Date.now()+'-'+(i+1)+'.jpg',{type:'image/jpeg'});outs.push({f,url:URL.createObjectURL(f)});}catch(e){miss.push(i+1);}
+  }
+  busy=false;$('finish').disabled=false;ui();
+  if(!outs.length){$('hintT').textContent='ຍັງບໍ່ໄດ້ປິດຂໍ້ມູນໃນຮູບ';return;}
+  $('list').replaceChildren(...outs.map(o=>{const m=new Image();m.src=o.url;m.alt='';return m;}));$('list').classList.toggle('many',outs.length>1);
+  $('doneT').textContent=miss.length?'ຮູບທີ '+miss.join(', ')+' ຍັງບໍ່ໄດ້ປິດ ຈຶ່ງບໍ່ບັນທຶກ':'ກວດເບິ່ງວ່າປິດຄົບແລ້ວ ກ່ອນບັນທຶກ';
+  show('done');
+};
+$('again').onclick=()=>{show('editor');fit();ui();};
+$('save').onclick=async()=>{
+  const files=outs.map(o=>o.f);
+  if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});$('doneT').textContent='ສຳເລັດແລ້ວ';return;}catch(e){if(e&&e.name==='AbortError')return;}}
+  const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(ios){$('doneT').textContent='ກົດຄ້າງທີ່ຮູບ ແລ້ວເລືອກບັນທຶກຮູບ';return;}
+  for(const o of outs){const a=document.createElement('a');a.href=o.url;a.download=o.f.name;a.click();await new Promise(r=>setTimeout(r,300));}
+  $('doneT').textContent='ດາວໂຫຼດແລ້ວ';
+};
+addEventListener('resize',()=>{if(!$('editor').hidden)fit();});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+Promise.all([logoReady,fontReady]).then(draw);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
