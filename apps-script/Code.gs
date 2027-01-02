@@ -892,7 +892,7 @@ function staffView_(f) {
     dob: (dob instanceof Date) ? Utilities.formatDate(dob, CFG.TZ, 'dd/MM/yyyy') : String(dob || ''),
     address: [g('ບ້ານ'), g('ເມືອງ'), g('ແຂວງ')].filter(String).join(', '),
     item: g('ລາຍການ'), qty: g('ຈຳນວນ'), grams: g('ນ້ຳໜັກ (g)'), total: Number(g('ຍອດໂອນ (ກີບ)')) || 0,
-    created: fmt(g('ເວລາສັ່ງ')), paidAt: fmt(g('ເວລາຢືນຢັນເງິນ')), doneAt: fmt(g('ເວລາຮັບຄຳ')), appt: String(g('ນັດມາຮັບ') || ''),
+    created: fmt(g('ເວລາສັ່ງ')), slipAt: fmt(g('ເວລາແນບສະລິບ')), paidAt: fmt(g('ເວລາຢືນຢັນເງິນ')), doneAt: fmt(g('ເວລາຮັບຄຳ')), appt: String(g('ນັດມາຮັບ') || ''),
     note: String(g('ໝາຍເຫດແອັດມິນ') || ''), jewelry: String(g('ລາຍການ')).indexOf('ຮູບປະພັນ') >= 0, photo: photoData,
     autoPending: autoPending_(g('ໝາຍເຫດແອັດມິນ')),
     proxy: proxyGet_(g('ເລກບິນ')),

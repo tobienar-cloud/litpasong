@@ -284,6 +284,7 @@ dd.big{font-size:20px;color:var(--maroon)}
         <div id="px-err" class="msg bad" hidden></div>
       </div>
     </details>
+    <div id="o-rcpt"></div>
     <div class="checks" id="o-checks">
       <label class="check" id="ck-face"><input type="checkbox" class="ck"> <span id="ck-face-t"></span></label>
       <label class="check" id="ck-qr" hidden style="background:#fde8e6;border-color:#e8a09a"><input type="checkbox" class="ck"> <span>QR ບໍ່ແມ່ນຈາກແອັບສົດ: ໃຫ້ລູກຄ້າເປີດແອັບ ແລ້ວສະແກນໃໝ່ ຫຼື ໂທຫາເບີເຈົ້າຂອງບິນ ຢືນຢັນແລ້ວວ່າແມ່ນເຈົ້າຂອງ</span></label>
@@ -337,6 +338,7 @@ dd.big{font-size:20px;color:var(--maroon)}
     <div class="note" id="g-addr"></div>
     <div id="g-list" style="display:grid;gap:8px"></div>
     <div id="g-total" style="font-size:18px;font-weight:800"></div>
+    <div id="g-rcpt"></div>
     <div id="g-ship" hidden style="display:grid;gap:6px;background:#eef3ff;border:1px solid #9bb4ee;border-radius:12px;padding:10px">
       <label>ຄ່າລາຍທີ່ລູກຄ້າໂອນ (ກີບ) · ບໍ່ບັງຄັບ</label>
       <input id="g-lai" type="text" inputmode="numeric" placeholder="ເຊັ່ນ 270,000" style="font-size:20px;font-weight:700">
@@ -350,6 +352,7 @@ dd.big{font-size:20px;color:var(--maroon)}
 
   <section id="v-done" hidden style="display:grid;gap:14px">
     <div class="done-box"><b>✓ ມອບຄຳສຳເລັດ</b><span id="d-text"></span></div>
+    <div id="d-rcpt"></div>
     <a class="btn big" id="d-wa" target="_blank" rel="noopener" style="background:#1f8f4e;color:#fff;text-align:center;text-decoration:none">💬 ແຈ້ງເຈົ້າຂອງບິນທາງ WhatsApp ວ່າຮັບຄຳແລ້ວ</a>
     <div class="note" style="text-align:center">ກົດສົ່ງທຸກເທື່ອ · ຖ້າເຈົ້າຂອງບໍ່ໄດ້ມາຮັບເອງ ເຂົາຈະຮູ້ທັນທີ</div>
     <button class="btn big" id="done-next">📷 ສະແກນບິນຕໍ່ໄປ</button>
@@ -438,6 +441,7 @@ function render(o) {
     : !ready ? ['bad', 'ບິນນີ້ມອບຄຳບໍ່ໄດ້ (ສະຖານະ: ' + o.status + ')'] : null;
   $('o-state').hidden = !state; if (state) { $('o-state').className = 'msg ' + state[0]; $('o-state').textContent = state[1]; }
   $('o-photo').hidden = !o.photo; if (o.photo) $('o-photo').src = o.photo;
+  rcpt('o-rcpt', [o]);
   $('o-name').textContent = o.name || '—';
   $('o-bill').textContent = 'ເລກບິນ ' + o.bill + ' · ສັ່ງ ' + (o.created || '');
   $('o-dob').textContent = o.dob || '—';
@@ -490,6 +494,7 @@ $('pick-btn').onclick = async () => {
       faceOk: $('ck-face').querySelector('input').checked, qrOk: !$('ck-qr').hidden && $('ck-qr').querySelector('input').checked });
     const d = j.order;
     $('d-text').textContent = d.bill + ' · ' + d.name + ' · ' + d.item + ' × ' + d.qty + ' · ' + (d.doneAt || '') + (d.proxy ? ' · ຮັບແທນໂດຍ ' + d.proxy.name : '');
+    rcpt('d-rcpt', [d]);
     // ແຈ້ງເຈົ້າຂອງບິນທາງ WhatsApp ວ່າມອບຄຳແລ້ວ (Toby 01/01/2027)
     const dg = String(d.phone || '').replace(/[^0-9]/g, ''), wa = dg.startsWith('856') ? dg : '856' + dg.replace(/^0/, '');
     const wmsg = 'ສະບາຍດີ ' + d.name + ' 🙏 ຮ້ານຄຳລິດປະສົງ ແຈ້ງວ່າ ບິນ ' + d.bill + ' (' + d.item + ' × ' + d.qty + ') ມອບຄຳແລ້ວ ເວລາ ' + (d.doneAt || '') +
@@ -953,6 +958,34 @@ function renderWd(list) {
   wirePay('wd', $('wd-list'), list, () => 0, 'wd-err');
 }
 
+// ---- 🧾 ຂໍ້ມູນສຳລັບຂຽນໃບເສັດ: ແຍກທຸກບິນ ລາຄາ ວັນເວລາ ລວມ (Toby 02/01/2027) ----
+function rcpt(id, os, lai0) {
+  const box = $(id); if (!box) return;
+  const g = os.reduce((a, x) => a + (Number(x.grams) || 0), 0), sum = os.reduce((a, x) => a + (Number(x.total) || 0), 0);
+  const rows = os.map((x, i) => '<tr><td>' + (i + 1) + '</td><td><b>' + esc(x.bill) + '</b><br>' + esc(x.item) + (Number(x.qty) > 1 ? ' × ' + esc(x.qty) : '') + ' · ' + esc(x.grams) + ' g'
+    + '<br><span class="note">ສັ່ງ ' + esc(x.created || '—') + ' · ໂອນ ' + esc(x.slipAt || '—') + ' · ຢືນຢັນ ' + esc(x.paidAt || '—') + (x.doneAt ? ' · ຮັບຄຳ ' + esc(x.doneAt) : '') + '</span></td>'
+    + '<td style="text-align:right;white-space:nowrap"><b>' + kip(x.total) + '</b></td></tr>').join('');
+  box.innerHTML = '<details ' + (os.length > 1 || id === 'd-rcpt' ? 'open' : '') + ' style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fffdf7">'
+    + '<summary style="font-weight:800;cursor:pointer">🧾 ສຳລັບຂຽນໃບເສັດ (' + os.length + ' ບິນ)</summary>'
+    + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:15px">' + rows + '</table></div>'
+    + '<div style="display:grid;gap:6px;margin-top:8px;border-top:2px solid #e8c26a;padding-top:8px">'
+    + '<div>ລວມນ້ຳໜັກ <b>' + (Math.round(g * 1000) / 1000) + ' g</b> · ຄ່າຄຳ <b>' + kip(sum) + '</b></div>'
+    + '<label>ຄ່າລາຍ (ກີບ)</label><input type="text" inputmode="numeric" class="rc-lai" placeholder="0" value="' + (lai0 ? Number(lai0).toLocaleString('en-US') : '') + '">'
+    + '<div style="font-size:20px">ລວມທັງໝົດ <b class="rc-all" style="color:var(--maroon)"></b></div>'
+    + '<button class="btn line rc-copy">📋 ຄັດລອກຂໍ້ຄວາມ</button><span class="note rc-msg"></span></div></details>';
+  const inp = box.querySelector('.rc-lai'), all = box.querySelector('.rc-all');
+  const lai = () => Number(inp.value.replace(/[^0-9]/g, '')) || 0;
+  const upd = () => { const n = lai(); inp.value = n ? n.toLocaleString('en-US') : ''; all.textContent = kip(sum + n); };
+  inp.addEventListener('input', upd); upd();
+  box.querySelector('.rc-copy').onclick = async () => {
+    const o = os[0], txt = ['ຮ້ານຄຳລິດປະສົງ · ' + (o.name || '') + ' · ' + (o.phone || '')]
+      .concat(os.map((x, i) => (i + 1) + ') ' + x.bill + ' · ' + x.item + (Number(x.qty) > 1 ? ' × ' + x.qty : '') + ' · ' + x.grams + ' g · ' + kip(x.total) + ' · ສັ່ງ ' + (x.created || '') + ' · ຢືນຢັນ ' + (x.paidAt || '') + (x.doneAt ? ' · ຮັບຄຳ ' + x.doneAt : '')))
+      .concat(['ລວມນ້ຳໜັກ ' + (Math.round(g * 1000) / 1000) + ' g · ຄ່າຄຳ ' + kip(sum), lai() ? 'ຄ່າລາຍ ' + kip(lai()) : '', 'ລວມທັງໝົດ ' + kip(sum + lai())]).filter(Boolean).join('\n');
+    const m = box.querySelector('.rc-msg');
+    try { await navigator.clipboard.writeText(txt); m.textContent = '✓ ຄັດລອກແລ້ວ'; } catch (e) { m.textContent = 'ຄັດລອກບໍ່ໄດ້ · ຈົດຈາກຕາຕະລາງ'; }
+  };
+}
+
 // ---- 🎁 ມອບຄຳຫຼາຍບິນ ດ້ວຍ QR ລວມ · ກົດປຸ່ມດຽວ ສະຖານະປ່ຽນທັງໝົດ (Toby 02/01/2027) ----
 async function lookupGroup(gq) {
   stopCam(); err('scan-err');
@@ -980,6 +1013,7 @@ function renderGroup() {
   const gsum = os.reduce((a, x) => a + (Number(x.grams) || 0), 0);
   $('g-total').textContent = 'ລວມ ' + (Math.round(gsum * 1000) / 1000) + ' g · ' + os.length + ' ບິນ' + (os.length > 1 ? ' · ລວມເປັນຊິ້ນດຽວໄດ້' : '');
   $('g-ship').hidden = !ship; $('g-lai').value = ''; $('g-track').value = '';
+  rcpt('g-rcpt', os);
   err('g-err');
   if (!ready) err('g-err', 'ມີບິນທີ່ບໍ່ພ້ອມມອບ (ເບິ່ງສະຖານະຂ້າງເທິງ)');
   else if (pend.length) err('g-err', '⛔ ບິນ ' + pend.map(x => x.bill).join(', ') + ' ຍັງບໍ່ໄດ້ກວດ BCEL · ກົດ ✓ ເງິນເຂົ້າແທ້ ໃນແຖບ ເງິນເຂົ້າ ກ່ອນ');
@@ -987,7 +1021,8 @@ function renderGroup() {
   $('g-btn').textContent = (ship ? '📦 ຝາກສົ່ງແລ້ວ · ' : '✅ ມອບຄຳແລ້ວ · ') + 'ປ່ຽນສະຖານະ ' + os.length + ' ບິນ';
   show('v-group');
 }
-$('g-lai').addEventListener('input', () => { const n = Number($('g-lai').value.replace(/[^0-9]/g, '')) || 0; $('g-lai').value = n ? n.toLocaleString('en-US') : ''; });
+$('g-lai').addEventListener('input', () => { const n = Number($('g-lai').value.replace(/[^0-9]/g, '')) || 0; $('g-lai').value = n ? n.toLocaleString('en-US') : '';
+  const r = document.querySelector('#g-rcpt .rc-lai'); if (r) { r.value = $('g-lai').value; r.dispatchEvent(new Event('input')); } });
 $('g-back').onclick = () => { GROUP = null; history.replaceState(null, '', location.pathname); show('v-scan'); };
 $('g-btn').onclick = async () => {
   const g = GROUP, ship = g.mode === 'S', btn = $('g-btn');
@@ -997,6 +1032,7 @@ $('g-btn').onclick = async () => {
     const j = await post({ action: 'staff_pickup_group', bills: g.bills, tok: g.tok, mode: g.mode, lai: $('g-lai').value, track: $('g-track').value });
     const ds = j.orders, d = ds[0], trk = $('g-track').value.trim();
     $('d-text').textContent = ds.map(x => x.bill).join(', ') + ' · ' + d.name + ' · ' + (d.doneAt || '') + (ship ? ' · 📦 ຝາກສົ່ງ' : '');
+    rcpt('d-rcpt', ds, Number($('g-lai').value.replace(/[^0-9]/g, '')) || 0);
     const wmsg = 'ສະບາຍດີ ' + d.name + ' 🙏 ຮ້ານຄຳລິດປະສົງ ແຈ້ງວ່າ ' + (ship ? 'ຝາກສົ່ງຄຳໃຫ້ແລ້ວ 📦' : 'ມອບຄຳແລ້ວ ✅') + '\n'
       + ds.map((x, i) => (i + 1) + ') ບິນ ' + x.bill + ' · ' + x.item + (Number(x.qty) > 1 ? ' × ' + x.qty : '')).join('\n')
       + '\nເວລາ ' + (d.doneAt || '') + (ship && trk ? '\nຝາກກັບ / ເລກພັດສະດຸ: ' + trk : '')
