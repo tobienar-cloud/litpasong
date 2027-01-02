@@ -124,6 +124,7 @@ function doPost(e) {
     if (body.action === 'create') return json_({ ok: true, order: create_(body) });
     if (body.action === 'order_view') { const o = find_(body.bill, body.t); viewPin_('o' + o.bill, o.phone, o.pin, body.pin); return json_({ ok: true, order: ownerOrder_(publicOrder_(o)) }); }
     if (body.action === 'order_proxy') return json_({ ok: true, order: orderProxy_(body) });
+    if (body.action === 'lai_slip') return json_(Object.assign({ ok: true }, laiSlip_(body)));
     if (body.action === 'sell_request') return json_(Object.assign({ ok: true }, sellRequest_(body)));
     if (body.action === 'staff_lookup_group') return json_(Object.assign({ ok: true }, staffLookupGroup_(body)));
     if (body.action === 'staff_pickup_group') return json_(Object.assign({ ok: true }, staffPickupGroup_(body)));
@@ -896,6 +897,7 @@ function staffView_(f) {
     note: String(g('ໝາຍເຫດແອັດມິນ') || ''), jewelry: String(g('ລາຍການ')).indexOf('ຮູບປະພັນ') >= 0, photo: photoData,
     autoPending: autoPending_(g('ໝາຍເຫດແອັດມິນ')),
     proxy: proxyGet_(g('ເລກບິນ')),
+    lai: laiOf_(g('ໝາຍເຫດແອັດມິນ')),
   };
 }
 
@@ -1071,6 +1073,29 @@ function staffPickupGroup_(b) {
     done.push(r.order);
   });
   return { orders: done, mode: g.mode };
+}
+
+// ---------- ສະລິບຄ່າລາຍ (ຝາກສົ່ງ): ລູກຄ້າໂອນຄ່າລາຍກ່ອນ ແລ້ວແນບສະລິບຕອນກົດຂໍແລກ (Toby 02/01/2027) ----------
+// ບັນທຶກໃນໝາຍເຫດແອັດມິນ ບິນທຳອິດ: "💳 ສະລິບຄ່າລາຍ <ລິ້ງ> · ຍອດ X" · ໜ້າພະນັກງານເອົາຍອດໄປໃສ່ຊ່ອງຄ່າລາຍໃຫ້
+function laiOf_(note) {
+  const m = /💳 ສະລິບຄ່າລາຍ (\S+)(?: · ຍອດ ([\d,]+))?/.exec(String(note || ''));
+  return m ? { url: m[1], amount: m[2] ? Number(m[2].replace(/,/g, '')) : 0 } : null;
+}
+function laiSlip_(b) {
+  const list = (Array.isArray(b.bills) ? b.bills : []).slice(0, GROUP.MAX);
+  if (!list.length) throw new Error('ບໍ່ມີບິນ');
+  const m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(b.image || ''));
+  if (!m) throw new Error('ກະລຸນາເລືອກຮູບສະລິບຄ່າລາຍ');
+  const bytes = Utilities.base64Decode(m[3]);
+  if (bytes.length > CFG.MAX_IMAGE_BYTES) throw new Error('ຮູບໃຫຍ່ເກີນໄປ');
+  const os = list.map(x => { const o = find_(x.bill, x.t); viewPin_('o' + o.bill, o.phone, o.pin, b.pin); if (o.status !== STATUS.READY) throw new Error('ບິນ ' + o.bill + ' ບໍ່ພ້ອມຮັບ'); return o; });
+  const file = folder_().createFile(Utilities.newBlob(bytes, m[1], os[0].bill + '-ຄ່າລາຍ.' + (m[2] === 'jpeg' ? 'jpg' : m[2])));
+  let amount = 0;
+  try { const p = slipParse_(slipOcr_(Utilities.newBlob(bytes, m[1], 'lai.jpg'))); amount = p.lak[0] || 0; } catch (e) {}
+  const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+  proxyNote_(os[0].bill, '💳 ສະລິບຄ່າລາຍ ' + file.getUrl() + (amount ? ' · ຍອດ ' + kipTxt_(amount) : '') + ' (' + when + (os.length > 1 ? ' · ລວມບິນ ' + os.map(o => o.bill).join(', ') : '') + ')');
+  SpreadsheetApp.flush();
+  return { url: file.getUrl(), amount: amount };
 }
 
 // ---------- ຄຳຂໍຂາຍຄືນຈາກແອັບ (Toby 01/01/2027) ----------

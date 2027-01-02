@@ -340,7 +340,8 @@ dd.big{font-size:20px;color:var(--maroon)}
     <div id="g-total" style="font-size:18px;font-weight:800"></div>
     <div id="g-rcpt"></div>
     <div id="g-ship" hidden style="display:grid;gap:6px;background:#eef3ff;border:1px solid #9bb4ee;border-radius:12px;padding:10px">
-      <label>ຄ່າລາຍທີ່ລູກຄ້າໂອນ (ກີບ) · ບໍ່ບັງຄັບ</label>
+      <div id="g-laislip" class="note"></div>
+      <label>ຄ່າລາຍທີ່ລູກຄ້າໂອນ (ກີບ) · ກວດກັບ BCEL</label>
       <input id="g-lai" type="text" inputmode="numeric" placeholder="ເຊັ່ນ 270,000" style="font-size:20px;font-weight:700">
       <label>ຝາກກັບ / ເລກພັດສະດຸ · ບໍ່ບັງຄັບ</label>
       <input id="g-track" type="text" maxlength="60">
@@ -1014,6 +1015,10 @@ function renderGroup() {
   $('g-total').textContent = 'ລວມ ' + (Math.round(gsum * 1000) / 1000) + ' g · ' + os.length + ' ບິນ' + (os.length > 1 ? ' · ລວມເປັນຊິ້ນດຽວໄດ້' : '');
   $('g-ship').hidden = !ship; $('g-lai').value = ''; $('g-track').value = '';
   rcpt('g-rcpt', os);
+  // ສະລິບຄ່າລາຍທີ່ລູກຄ້າແນບໃນແອັບ (Toby 02/01/2027)
+  const la = os.map(x => x.lai).find(Boolean);
+  $('g-laislip').innerHTML = la ? '💳 ລູກຄ້າແນບສະລິບຄ່າລາຍແລ້ວ · <a href="' + esc(la.url) + '" target="_blank" rel="noopener">ເປີດເບິ່ງສະລິບ</a>' + (la.amount ? ' · ລະບົບອ່ານໄດ້ ' + kip(la.amount) : '') : (ship ? '⚠️ ລູກຄ້າຍັງບໍ່ໄດ້ແນບສະລິບຄ່າລາຍໃນແອັບ · ກວດໃນ WhatsApp' : '');
+  if (ship && la && la.amount) { $('g-lai').value = la.amount.toLocaleString('en-US'); $('g-lai').dispatchEvent(new Event('input')); }
   err('g-err');
   if (!ready) err('g-err', 'ມີບິນທີ່ບໍ່ພ້ອມມອບ (ເບິ່ງສະຖານະຂ້າງເທິງ)');
   else if (pend.length) err('g-err', '⛔ ບິນ ' + pend.map(x => x.bill).join(', ') + ' ຍັງບໍ່ໄດ້ກວດ BCEL · ກົດ ✓ ເງິນເຂົ້າແທ້ ໃນແຖບ ເງິນເຂົ້າ ກ່ອນ');
