@@ -918,9 +918,13 @@ function staffPickup_(b) {
     // ກວດຄົນຮັບ (Toby 01/01/2027): ໃບໜ້າ/ບັດ ທຸກເທື່ອ · QR ຕ້ອງສົດຈາກແອັບ ຫຼື ພະນັກງານຢືນຢັນເອງ · ຜູ້ຮັບແທນທີ່ແຈ້ງໄວ້ ບໍ່ຕ້ອງໃຊ້ QR
     const bill0 = f.r[COL['ເລກບິນ'] - 1], proxy = proxyGet_(bill0), age = qrAge_(bill0, b.tok);
     const qrFresh = age >= -2 && age <= QRSEC.KEEP;
-    if (!b.faceOk) throw new Error(proxy ? 'ກວດບັດປະຈຳຕົວຂອງຜູ້ຮັບແທນ ' + proxy.name + ' ກ່ອນມອບຄຳ' : 'ກວດໃບໜ້າກັບຮູບໃນແອັບ (ຫຼື ບັດປະຈຳຕົວ) ກ່ອນມອບຄຳ · ຖ້າໜ້ານີ້ບໍ່ມີຊ່ອງກວດ ໃຫ້ໂຫຼດໜ້າໃໝ່');
-    if (!proxy && !qrFresh && !b.qrOk) throw new Error('QR ບໍ່ແມ່ນຈາກແອັບສົດ (ອາດເປັນຮູບແຄັບ ຫຼື ສົ່ງຕໍ່) · ໃຫ້ລູກຄ້າເປີດແອັບແລ້ວສະແກນໃໝ່ ຫຼື ຢືນຢັນກັບເຈົ້າຂອງບິນກ່ອນ');
-    const who = (proxy ? 'ຮັບແທນໂດຍ ' + proxy.name + (proxy.phone ? ' ' + proxy.phone : '') + ' (ກວດບັດ)' : 'ກວດໃບໜ້າແລ້ວ') + (proxy ? '' : qrFresh ? ' · QR ສົດ' : ' · QR ບໍ່ສົດ ພະນັກງານຢືນຢັນ');
+    // 📦 ສົ່ງພັດສະດຸ (Toby 02/01/2027): ລູກຄ້າບໍ່ໄດ້ມາເອງ · ແທນການກວດໜ້າ/QR ຕ້ອງຢືນຢັນວ່າລູກຄ້າຂໍທາງ WhatsApp ຈາກເບີທີ່ສະໝັກ ແລະ ໂອນຄ່າລາຍແລ້ວ
+    const ship = !!b.ship;
+    if (ship && !b.shipOk) throw new Error('📦 ຕິກຢືນຢັນກ່ອນ: ລູກຄ້າຂໍສົ່ງພັດສະດຸທາງ WhatsApp ຈາກເບີທີ່ສະໝັກ ແລະ ໂອນຄ່າລາຍແລ້ວ');
+    if (!ship && !b.faceOk) throw new Error(proxy ? 'ກວດບັດປະຈຳຕົວຂອງຜູ້ຮັບແທນ ' + proxy.name + ' ກ່ອນມອບຄຳ' : 'ກວດໃບໜ້າກັບຮູບໃນແອັບ (ຫຼື ບັດປະຈຳຕົວ) ກ່ອນມອບຄຳ · ຖ້າໜ້ານີ້ບໍ່ມີຊ່ອງກວດ ໃຫ້ໂຫຼດໜ້າໃໝ່');
+    if (!ship && !proxy && !qrFresh && !b.qrOk) throw new Error('QR ບໍ່ແມ່ນຈາກແອັບສົດ (ອາດເປັນຮູບແຄັບ ຫຼື ສົ່ງຕໍ່) · ໃຫ້ລູກຄ້າເປີດແອັບແລ້ວສະແກນໃໝ່ ຫຼື ຢືນຢັນກັບເຈົ້າຂອງບິນກ່ອນ');
+    const lai = Math.round(Number(String(b.lai || '').replace(/[^0-9]/g, '')) || 0), trk = String(b.track || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const who = ship ? '📦 ສົ່ງພັດສະດຸ' + (trk ? ' ເລກ ' + trk : '') + (lai ? ' · ຄ່າລາຍ ໂອນ ' + kipTxt_(lai) + ' ກີບ' : '') : (proxy ? 'ຮັບແທນໂດຍ ' + proxy.name + (proxy.phone ? ' ' + proxy.phone : '') + ' (ກວດບັດ)' : 'ກວດໃບໜ້າແລ້ວ') + (proxy ? '' : qrFresh ? ' · QR ສົດ' : ' · QR ບໍ່ສົດ ພະນັກງານຢືນຢັນ');
     const nc0 = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
     if (autoPending_(nc0.getValue())) {
       if (!b.bcelOk) throw new Error('ບິນນີ້ລະບົບຢືນຢັນເງິນອັດຕະໂນມັດ · ເປີດ BCEL One ກວດວ່າເງິນເຂົ້າແທ້ກ່ອນມອບຄຳ');
@@ -1018,9 +1022,10 @@ function staffProxy_(b) {
 // ---------- ຄຳຂໍຂາຍຄືນຈາກແອັບ (Toby 01/01/2027) ----------
 // ລູກຄ້າກົດສົ່ງຂໍຂາຍຄືນ → ຂຽນໝາຍເຫດໃນແຖວບິນ + ແຈ້ງ Telegram/WhatsApp ແອັດມິນ + ຂຶ້ນໃນໜ້າພະນັກງານ (ແຖບ ເງິນເຂົ້າ)
 // ລາຍການຫາຍເອງເມື່ອສະຖານະປ່ຽນ (ຂາຍຄືນ/ຮັບຄຳ) ຫຼື ພະນັກງານກົດ "ຮັບຊາບແລ້ວ"
-const SELLREQ = { TAG: '📲 ຂໍຂາຍຄືນ', OK: '✓ ຮັບຊາບຂໍຂາຍຄືນ' };
+const SELLREQ = { TAG: '📲 ຂໍຂາຍຄືນ', SHIP: '📦 ຂໍສົ່ງພັດສະດຸ', OK: '✓ ຮັບຊາບຂໍຂາຍຄືນ' };  // SHIP: ລູກຄ້າຢູ່ໄກ ຂໍໃຫ້ຮ້ານສົ່ງຄຳ (Toby 02/01/2027)
 function sellRequest_(b) {
-  if (!sellState_().open) throw new Error('ໝົດເວລາຮັບຊື້ຄືນ · ເປີດ ' + SELLSW.OPEN + '–' + SELLSW.CLOSE);
+  const ship = b.kind === 'ship', TAG = ship ? SELLREQ.SHIP : SELLREQ.TAG;
+  if (!ship && !sellState_().open) throw new Error('ໝົດເວລາຮັບຊື້ຄືນ · ເປີດ ' + SELLSW.OPEN + '–' + SELLSW.CLOSE);
   const list = (Array.isArray(b.bills) ? b.bills : []).slice(0, 20);
   if (!list.length) throw new Error('ບໍ່ມີບິນທີ່ຈະຂາຍ');
   const pay = String(b.pay || '').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -1032,14 +1037,14 @@ function sellRequest_(b) {
     const o = find_(x.bill, x.t);
     viewPin_('o' + o.bill, o.phone, o.pin, b.pin);
     if (o.status !== STATUS.READY) return;
-    if (cache.get('sellreq_' + o.bill)) { done.push(o.bill); return; }  // ກົດຊ້ຳພາຍໃນ 10 ນາທີ ບໍ່ຂຽນຊ້ຳ
-    cache.put('sellreq_' + o.bill, '1', 600);
-    proxyNote_(o.bill, SELLREQ.TAG + ' ' + when + (pay ? ' · ' + pay : '') + (note ? ' · ໝາຍເຫດ: ' + note : ''));
+    if (cache.get('sellreq_' + (ship ? 's' : '') + o.bill)) { done.push(o.bill); return; }  // ກົດຊ້ຳພາຍໃນ 10 ນາທີ ບໍ່ຂຽນຊ້ຳ
+    cache.put('sellreq_' + (ship ? 's' : '') + o.bill, '1', 600);
+    proxyNote_(o.bill, TAG + ' ' + when + (pay ? ' · ' + pay : '') + (note ? ' · ໝາຍເຫດ: ' + note : ''));
     done.push(o.bill);
   });
   if (done.length) {
     const o = find_(list[0].bill, list[0].t);
-    whatsapp_(SELLREQ.TAG + ' (ແອັບ)\n' + o.name + ' · ' + String(o.phone).replace(/^'/, '') + '\nບິນ: ' + done.join(', ') + (pay ? '\n' + pay : '') + '\nກວດ WhatsApp ຂອງລູກຄ້າ ແລະ ແຈ້ງລາຄາຮັບຊື້ຄືນ');
+    whatsapp_(TAG + ' (ແອັບ)\n' + o.name + ' · ' + String(o.phone).replace(/^'/, '') + '\nບິນ: ' + done.join(', ') + (pay ? '\n' + pay : '') + (note ? '\n' + note : '') + '\nກວດ WhatsApp ຂອງລູກຄ້າ ແລະ ແຈ້ງ' + (ship ? 'ຄ່າລາຍ' : 'ລາຄາຮັບຊື້ຄືນ'));
   }
   SpreadsheetApp.flush();
   return { bills: done };
@@ -1094,11 +1099,11 @@ function sellReqList_() {
   if (last < 2) return out;
   sh.getRange(2, 1, last - 1, HEAD.length).getValues().forEach((r, i) => {
     const g = h => r[COL[h] - 1], note = String(g('ໝາຍເຫດແອັດມິນ') || '');
-    const at = note.lastIndexOf(SELLREQ.TAG);
+    const a1 = note.lastIndexOf(SELLREQ.TAG), a2 = note.lastIndexOf(SELLREQ.SHIP), at = Math.max(a1, a2), kind = a2 > a1 ? 'ship' : 'sell';
     if (at < 0 || String(g('ສະຖານະ')) !== STATUS.READY || note.lastIndexOf(SELLREQ.OK) > at) return;
     out.push({ bill: g('ເລກບິນ'), name: String(g('ຊື່ລູກຄ້າ') || ''), phone: String(g('ເບີໂທ') || '').replace(/^'/, ''), item: String(g('ລາຍການ') || ''),
       qty: g('ຈຳນວນ'), grams: g('ນ້ຳໜັກ (g)'), row: i + 2,
-      sameDay: g('ເວລາສັ່ງ') instanceof Date && Utilities.formatDate(g('ເວລາສັ່ງ'), CFG.TZ, 'yyyyMMdd') === Utilities.formatDate(new Date(), CFG.TZ, 'yyyyMMdd'), text: note.slice(at + SELLREQ.TAG.length).split(' | ')[0].trim(), autoPending: autoPending_(note) });
+      sameDay: g('ເວລາສັ່ງ') instanceof Date && Utilities.formatDate(g('ເວລາສັ່ງ'), CFG.TZ, 'yyyyMMdd') === Utilities.formatDate(new Date(), CFG.TZ, 'yyyyMMdd'), text: note.slice(at + (kind === 'ship' ? SELLREQ.SHIP : SELLREQ.TAG).length).split(' | ')[0].trim(), autoPending: autoPending_(note), kind: kind });
   });
   return out;
 }
@@ -3013,6 +3018,10 @@ function reconItems_(day) {
     if (test(g('ຊື່ລູກຄ້າ'), note)) return;
     if ([STATUS.READY, STATUS.DONE, STATUS.SOLD].includes(st) && !cash(note) && reconDay_(g('ເວລາແນບສະລິບ') || g('ເວລາຢືນຢັນເງິນ')) === day)
       ins.push({ id: g('ເລກບິນ'), kind: 'bill', name: String(g('ຊື່ລູກຄ້າ') || ''), amount: Number(g('ຍອດໂອນ (ກີບ)')) || 0, auto: autoPending_(note) });
+    // 📦 ຄ່າລາຍ ທີ່ລູກຄ້າໂອນ (ສົ່ງພັດສະດຸ) ນັບເປັນເງິນເຂົ້າ ມື້ທີ່ມອບຄຳ (Toby 02/01/2027)
+    const lai = /ຄ່າລາຍ ໂອນ ([\d,]+)/.exec(String(note || ''));
+    if (lai && st === STATUS.DONE && reconDay_(g('ເວລາຮັບຄຳ')) === day)
+      ins.push({ id: g('ເລກບິນ') + ' ຄ່າລາຍ', kind: 'bill', name: String(g('ຊື່ລູກຄ້າ') || ''), amount: Number(lai[1].replace(/,/g, '')) || 0, auto: false });
     if (st === STATUS.SOLD && g('ສະລິບໂອນໃຫ້ລູກຄ້າ') && reconDay_(g('ເວລາຂາຍຄືນ')) === day)
       outs.push({ id: g('ເລກບິນ'), kind: 'sell', name: String(g('ຊື່ລູກຄ້າ') || ''), amount: Number(g('ລາຄາຮັບຊື້ຄືນ (ກີບ)')) || 0 });
   });

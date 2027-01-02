@@ -968,6 +968,15 @@ function renderAutoList(list) {
 function renderSellReqs(list) {
   err('sr-err'); $('sr-card').hidden = !list.length;
   $('sr-list').innerHTML = list.map((x, i) => {
+    // 📦 ຂໍຝາກສົ່ງ (ລູກຄ້າຢູ່ໄກ) · ບໍ່ມີລາຄາ/ສະລິບ · ແຈ້ງຄ່າລາຍທາງ WhatsApp (Toby 02/01/2027)
+    if (x.kind === 'ship') return '<div class="sr-item" style="background:#fff;border:2px solid #2d6cdf;border-radius:12px;padding:12px;display:grid;gap:6px">'
+      + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>📦 ຂໍຝາກສົ່ງ · ' + esc(x.name || '—') + '</b><span class="note">ແຖວ ' + esc(x.row) + '</span></div>'
+      + '<div><b>' + esc(x.bill) + '</b> · ' + esc(x.item) + (Number(x.qty) > 1 ? ' × ' + esc(x.qty) : '') + '</div>'
+      + '<div class="note">' + esc(x.text) + '</div>'
+      + (x.autoPending ? '<div class="msg bad">⛔ ຍັງບໍ່ໄດ້ກວດ BCEL · ກວດກ່ອນສົ່ງຄຳ</div>' : '')
+      + '<div class="note">ແຈ້ງຄ່າລາຍ → ລູກຄ້າໂອນ → ກວດ BCEL → ແພັກ + ຖ່າຍວິດີໂອ → ໃນຊີດປ່ຽນເປັນ "ຮັບຄຳແລ້ວ" + ໝາຍເຫດ ຝາກສົ່ງ</div>'
+      + '<div class="row"><a class="btn line" target="_blank" rel="noopener" style="flex:2;text-align:center;text-decoration:none" href="https://wa.me/' + waNum(x.phone) + '">💬 ເປີດ WhatsApp ລູກຄ້າ</a>'
+      + '<button class="btn line" data-sr="' + i + '" style="flex:1">ຮັບຊາບແລ້ວ</button></div></div>';
     const dg = String(x.phone || '').replace(/[^0-9]/g, ''), wa = dg.startsWith('856') ? dg : '856' + dg.replace(/^0/, '');
     return '<div class="sr-item" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:6px">'
       + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + esc(x.name || '—') + '</b><span class="note">ແຖວ ' + esc(x.row) + '</span></div>'
