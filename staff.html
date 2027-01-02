@@ -343,6 +343,8 @@ dd.big{font-size:20px;color:var(--maroon)}
       <div id="g-laislip" class="note"></div>
       <label>ຄ່າລາຍທີ່ລູກຄ້າໂອນ (ກີບ) · ກວດກັບ BCEL</label>
       <input id="g-lai" type="text" inputmode="numeric" placeholder="ເຊັ່ນ 270,000" style="font-size:20px;font-weight:700">
+      <label>📍 ທີ່ຢູ່ຈັດສົ່ງ (ລະບົບໃສ່ຈາກແອັບ · ແກ້ໄດ້)</label>
+      <textarea id="g-addr" rows="2" maxlength="200" style="font-size:16px"></textarea>
       <label>ຝາກກັບ / ເລກພັດສະດຸ · ບໍ່ບັງຄັບ</label>
       <input id="g-track" type="text" maxlength="60">
     </div>
@@ -997,7 +999,7 @@ function doneWa(ds, o) {
       .concat(['', (g ? 'ລວມນ້ຳໜັກ ' + g + ' g · ' : '') + 'ຄ່າຄຳ ' + kip(sum),
         lai ? 'ຄ່າລາຍ ' + kip(lai) : null, lai ? 'ລວມທັງໝົດ ' + kip(sum + lai) : null,
         (o.ship ? 'ເວລາຝາກສົ່ງ ' : 'ເວລາຮັບຄຳ ') + (d.doneAt || ''),
-        d.proxy ? 'ຮັບແທນໂດຍ: ' + d.proxy.name : null, o.ship && o.trk ? 'ຝາກກັບ / ເລກພັດສະດຸ: ' + o.trk : null, '',
+        d.proxy ? 'ຮັບແທນໂດຍ: ' + d.proxy.name : null, o.ship && o.addr ? 'ທີ່ຢູ່ຈັດສົ່ງ: ' + o.addr : null, o.ship && o.trk ? 'ຝາກກັບ / ເລກພັດສະດຸ: ' + o.trk : null, '',
         (o.ship ? 'ເມື່ອໄດ້ຮັບແລ້ວ ກະລຸນາແຈ້ງຮ້ານແດ່ · ' : '') + 'ຖ້າທ່ານບໍ່ໄດ້ເປັນຜູ້ຂໍ ຫຼື ບໍ່ໄດ້ໃຫ້ໃຜມາຮັບແທນ ກະລຸນາແຈ້ງຮ້ານທັນທີ',
         'ຂອບໃຈຫຼາຍໆ ທີ່ໄວ້ວາງໃຈ ແລະ ອຸດໜູນຮ້ານຄຳລິດປະສົງສະເໝີມາ 💛', '',
         '⭐ ຖ້າທ່ານປະທັບໃຈໃນການບໍລິການ ຊ່ວຍຮີວິວ ແລະ ໃຫ້ດາວຮ້ານໃນໜ້າເພຈໄດ້ເລີຍ ທຸກຄຳຕິຊົມມີຄວາມໝາຍກັບຮ້ານຫຼາຍ 🙏',
@@ -1037,6 +1039,7 @@ function renderGroup() {
   const gsum = os.reduce((a, x) => a + (Number(x.grams) || 0), 0);
   $('g-total').textContent = 'ລວມ ' + (Math.round(gsum * 1000) / 1000) + ' g · ' + os.length + ' ບິນ' + (os.length > 1 ? ' · ລວມເປັນຊິ້ນດຽວໄດ້' : '');
   $('g-ship').hidden = !ship; $('g-lai').value = ''; $('g-track').value = '';
+  $('g-addr').value = (os.map(x => x.shipAddr).find(Boolean)) || '';
   rcpt('g-rcpt', os);
   // ສະລິບຄ່າລາຍທີ່ລູກຄ້າແນບໃນແອັບ (Toby 02/01/2027)
   const la = os.map(x => x.lai).find(Boolean);
@@ -1057,11 +1060,11 @@ $('g-btn').onclick = async () => {
   if (btn.dataset.arm !== '1') { btn.dataset.arm = '1'; btn.textContent = 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນ'; return; }
   btn.disabled = true; err('g-err');
   try {
-    const j = await post({ action: 'staff_pickup_group', bills: g.bills, tok: g.tok, mode: g.mode, lai: $('g-lai').value, track: $('g-track').value });
+    const j = await post({ action: 'staff_pickup_group', bills: g.bills, tok: g.tok, mode: g.mode, lai: $('g-lai').value, track: $('g-track').value, addr: $('g-addr').value });
     const ds = j.orders, d = ds[0], trk = $('g-track').value.trim();
     $('d-text').textContent = ds.map(x => x.bill).join(', ') + ' · ' + d.name + ' · ' + (d.doneAt || '') + (ship ? ' · 📦 ຝາກສົ່ງ' : '');
     rcpt('d-rcpt', ds, Number($('g-lai').value.replace(/[^0-9]/g, '')) || 0);
-    doneWa(ds, { ship: ship, trk: trk });
+    doneWa(ds, { ship: ship, trk: trk, addr: $('g-addr').value.trim() });
     GROUP = null; history.replaceState(null, '', location.pathname); show('v-done');
   } catch (e) { err('g-err', /unknown action/.test(e.message) ? 'ຕ້ອງວາງ Code.gs ໃໝ່ກ່ອນ' : e.message); btn.disabled = false; btn.dataset.arm = ''; }
 };

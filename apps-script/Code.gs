@@ -632,6 +632,28 @@ function bcelFromSheet_(sh, e) {
 // ຕິກ → ຈຳນວນເງິນ ປ່ຽນເປັນຍອດໃນສະລິບ + ໝາຍເຫດ "🔧 ປັບຍອດ A → B" → ຖັນ V ຂຶ້ນປຸ່ມ "💬 ແຈ້ງປັບຍອດ" ສົ່ງ WhatsApp ຫາລູກຄ້າ
 // ຢືນຢັນເງິນເອງຫຼັງກວດ BCEL ຄືເກົ່າ · ລູກຄ້າຢາກອອມເພີ່ມ ໃຫ້ສ້າງລາຍການໃໝ່ໃນແອັບ
 const FIX_HEAD = '🔧 ໂອນບໍ່ຕົງ: ປັບຍອດຕາມສະລິບ';
+// ---------- ຫຼັກຖານການຮັບຄຳ (Toby 02/01/2027): ຖັນໃໝ່ "📦 ວິທີຮັບຄຳ / ທີ່ຢູ່" ຕໍ່ທ້າຍ ຄຳສັ່ງຊື້ (ຫຼັງ AG) · ລະບົບຂຽນເອງຕອນມອບຄຳ ----------
+// 🏪 ຮັບທີ່ໜ້າຮ້ານ · ຜູ້ຮັບ … ຫຼື 📦 ຝາກສົ່ງຕ່າງແຂວງ · ທີ່ຢູ່ … · ຝາກກັບ/ເລກ … · ຄ່າລາຍ … · ເວລາ · ລວມບິນ → ຄົ້ນຫາໃນ Sheet ໄດ້ (Ctrl+F)
+const PICK_HEAD = '📦 ວິທີຮັບຄຳ / ທີ່ຢູ່';
+function pickCol_(sh) {
+  let c = headCol_(sh, PICK_HEAD);
+  if (c > 0) return c;
+  c = sh.getLastColumn() + 1;
+  if (sh.getMaxColumns() < c) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+  sh.getRange(1, c).setValue(PICK_HEAD).setFontWeight('bold').setBackground('#6e1423').setFontColor('#fbf1df')
+    .setNote('ລະບົບຂຽນເອງຕອນກົດມອບຄຳໃນໜ້າພະນັກງານ: ມາຮັບທີ່ຮ້ານ ຫຼື ຝາກສົ່ງ + ທີ່ຢູ່ + ຝາກກັບ/ເລກ + ຄ່າລາຍ · ໃຊ້ຄົ້ນຫາເປັນຫຼັກຖານ');
+  sh.setColumnWidth(c, 360);
+  return c;
+}
+// ທີ່ຢູ່ຈັດສົ່ງທີ່ລູກຄ້າພິມໃນແອັບ (ຈາກໝາຍເຫດແອັດມິນ · ອັນລ່າສຸດ)
+function addrOf_(note) {
+  const seg = String(note || '').split(' | ').reverse();
+  for (const s of seg) {
+    let m = /📍 ທີ່ຢູ່ຈັດສົ່ງ: (.+?)(?: \(\d\d\/\d\d\/\d{4}[^)]*\))?$/.exec(s); if (m) return m[1].trim();
+    m = /📦 ຂໍສົ່ງພັດສະດຸ .* · ໝາຍເຫດ: (.+)$/.exec(s); if (m) return m[1].trim();
+  }
+  return '';
+}
 function headCol_(sh, head) { const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0]; const i = h.indexOf(head); return i >= 0 ? i + 1 : -1; }
 function fixAmt_(text) { const m = /ຍອດໃນສະລິບ ([\d,]+) ບໍ່ຕົງ/.exec(String(text || '')); return m ? Number(m[1].replace(/,/g, '')) : 0; }
 function fixTick_(sh, row) {
@@ -898,6 +920,7 @@ function staffView_(f) {
     autoPending: autoPending_(g('ໝາຍເຫດແອັດມິນ')),
     proxy: proxyGet_(g('ເລກບິນ')),
     lai: laiOf_(g('ໝາຍເຫດແອັດມິນ')),
+    shipAddr: addrOf_(g('ໝາຍເຫດແອັດມິນ')),
   };
 }
 
@@ -929,7 +952,9 @@ function staffPickup_(b, opt) {
     if (!ship && !b.faceOk && !opt.trusted) throw new Error(proxy ? 'ກວດບັດປະຈຳຕົວຂອງຜູ້ຮັບແທນ ' + proxy.name + ' ກ່ອນມອບຄຳ' : 'ກວດໃບໜ້າກັບຮູບໃນແອັບ (ຫຼື ບັດປະຈຳຕົວ) ກ່ອນມອບຄຳ · ຖ້າໜ້ານີ້ບໍ່ມີຊ່ອງກວດ ໃຫ້ໂຫຼດໜ້າໃໝ່');
     if (!ship && !proxy && !qrFresh && !b.qrOk) throw new Error('QR ບໍ່ແມ່ນຈາກແອັບສົດ (ອາດເປັນຮູບແຄັບ ຫຼື ສົ່ງຕໍ່) · ໃຫ້ລູກຄ້າເປີດແອັບແລ້ວສະແກນໃໝ່ ຫຼື ຢືນຢັນກັບເຈົ້າຂອງບິນກ່ອນ');
     const lai = opt.noLai ? 0 : Math.round(Number(String(b.lai || '').replace(/[^0-9]/g, '')) || 0), trk = String(b.track || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    const who = ship ? '📦 ສົ່ງພັດສະດຸ' + (trk ? ' ເລກ ' + trk : '') + (lai ? ' · ຄ່າລາຍ ໂອນ ' + kipTxt_(lai) + ' ກີບ' : '') : (proxy ? 'ຮັບແທນໂດຍ ' + proxy.name + (proxy.phone ? ' ' + proxy.phone : '') + ' (ກວດບັດ)' : 'ກວດໃບໜ້າແລ້ວ') + (proxy ? '' : qrFresh ? ' · QR ສົດ' : ' · QR ບໍ່ສົດ ພະນັກງານຢືນຢັນ');
+    const reg = ['ບ້ານ', 'ເມືອງ', 'ແຂວງ'].map(h => String(f.r[COL[h] - 1] || '').trim()).filter(Boolean);
+    const addr = String(b.addr || '').replace(/\s+/g, ' ').trim().slice(0, 200) || (reg.length ? 'ບ້ານ' + reg[0] + (reg[1] ? ' ເມືອງ' + reg[1] : '') + (reg[2] ? ' ແຂວງ' + reg[2] : '') + ' (ທີ່ຢູ່ຕອນສະໝັກ)' : '');
+    const who = ship ? '📦 ສົ່ງພັດສະດຸ' + (trk ? ' ເລກ ' + trk : '') + (lai ? ' · ຄ່າລາຍ ໂອນ ' + kipTxt_(lai) + ' ກີບ' : '') : opt.trusted ? '🏪 QR ລວມບິນ (ເຈົ້າຂອງສ້າງດ້ວຍ PIN)' : (proxy ? 'ຮັບແທນໂດຍ ' + proxy.name + (proxy.phone ? ' ' + proxy.phone : '') + ' (ກວດບັດ)' : 'ກວດໃບໜ້າແລ້ວ') + (proxy ? '' : qrFresh ? ' · QR ສົດ' : ' · QR ບໍ່ສົດ ພະນັກງານຢືນຢັນ');
     const nc0 = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
     if (autoPending_(nc0.getValue())) {
       if (!b.bcelOk) throw new Error('ບິນນີ້ລະບົບຢືນຢັນເງິນອັດຕະໂນມັດ · ເປີດ BCEL One ກວດວ່າເງິນເຂົ້າແທ້ກ່ອນມອບຄຳ');
@@ -943,8 +968,16 @@ function staffPickup_(b, opt) {
     cell.setNote((old ? old + '\n' : '') + when + '  ' + now + ' → ' + STATUS.DONE + '  (ໜ້າພະນັກງານ: ' + staff + ')');
     const nc = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
     nc.setValue((nc.getValue() ? nc.getValue() + ' | ' : '') + 'ມອບຄຳໂດຍ ' + staff + ' ' + when + ' · ' + who);
+    // ຫຼັກຖານໃນຖັນ "📦 ວິທີຮັບຄຳ / ທີ່ຢູ່"
+    const grp = opt.group && opt.group.length > 1 ? ' · ລວມບິນ ' + opt.group.join(', ') : '';
+    const pick = ship
+      ? '📦 ຝາກສົ່ງຕ່າງແຂວງ · ' + f.r[COL['ຊື່ລູກຄ້າ'] - 1] + ' · ທີ່ຢູ່: ' + (addr || '(ບໍ່ໄດ້ໃສ່)') + (trk ? ' · ຝາກກັບ/ເລກ: ' + trk : '')
+        + (lai ? ' · ຄ່າລາຍ ' + kipTxt_(lai) + ' ກີບ' : opt.noLai ? ' · ຄ່າລາຍລວມຢູ່ບິນ ' + opt.group[0] : '') + ' · ' + when + grp
+      : '🏪 ຮັບທີ່ໜ້າຮ້ານ · ຜູ້ຮັບ: ' + (proxy ? proxy.name + (proxy.phone ? ' ' + proxy.phone : '') + ' (ຮັບແທນ)' : f.r[COL['ຊື່ລູກຄ້າ'] - 1] + ' (ເຈົ້າຂອງບິນ)')
+        + (lai ? ' · ຄ່າລາຍ ' + kipTxt_(lai) + ' ກີບ' : '') + ' · ' + when + grp;
+    try { f.sh.getRange(f.row, pickCol_(f.sh)).setValue(pick); } catch (e) { console.warn('pickCol_', e); }
     SpreadsheetApp.flush();
-    const dmsg = '✅ ມອບຄຳແລ້ວ: ' + f.r[COL['ເລກບິນ'] - 1] + '\nໂດຍ ' + staff + ' ' + when + '\n' + who;
+    const dmsg = '✅ ມອບຄຳແລ້ວ: ' + f.r[COL['ເລກບິນ'] - 1] + '\nໂດຍ ' + staff + ' ' + when + '\n' + pick;
     whatsapp_(dmsg);
     mailAdmin_('✅ ມອບຄຳແລ້ວ ' + f.r[COL['ເລກບິນ'] - 1], dmsg);
     return { staff: staff, order: staffView_(staffFind_(b.bill)) };
@@ -1069,7 +1102,7 @@ function staffPickupGroup_(b) {
   const done = [];
   g.bills.forEach((bill, i) => {
     const r = staffPickup_(Object.assign({}, b, { bill: bill, tok: '' }),
-      { groupFresh: g.mode === 'G', ship: g.mode === 'S', noLai: i > 0, trusted: true });
+      { groupFresh: g.mode === 'G', ship: g.mode === 'S', noLai: i > 0, trusted: true, group: g.bills });
     done.push(r.order);
   });
   return { orders: done, mode: g.mode };
@@ -1093,6 +1126,8 @@ function laiSlip_(b) {
   let amount = 0;
   try { const p = slipParse_(slipOcr_(Utilities.newBlob(bytes, m[1], 'lai.jpg'))); amount = p.lak[0] || 0; } catch (e) {}
   const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+  const addr = String(b.note || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim().slice(0, 200);
+  if (addr) os.forEach(o => proxyNote_(o.bill, '📍 ທີ່ຢູ່ຈັດສົ່ງ: ' + addr + ' (' + when + ')'));
   proxyNote_(os[0].bill, '💳 ສະລິບຄ່າລາຍ ' + file.getUrl() + (amount ? ' · ຍອດ ' + kipTxt_(amount) : '') + ' (' + when + (os.length > 1 ? ' · ລວມບິນ ' + os.map(o => o.bill).join(', ') : '') + ')');
   SpreadsheetApp.flush();
   return { url: file.getUrl(), amount: amount };
