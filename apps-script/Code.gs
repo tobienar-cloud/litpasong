@@ -572,6 +572,7 @@ function onEdit(e) {
     if (sh.getName() === SWITCH.SHEET && e.range.getRow() === AUTO.ROW && e.range.getColumn() === 2) { autoFromSheet_(sh, e.range.getValue()); return; }
     if (sh.getName() === SWITCH.SHEET && e.range.getRow() === SELLSW.ROW && e.range.getColumn() === 2) { sellFromSheet_(sh, e.range.getValue()); return; }
     if ((sh.getName() === CFG.ORDER_SHEET || sh.getName() === SAVE.SHEET) && e.range.getRow() >= 2 && e.range.getColumn() === bcelCol_(sh)) { bcelFromSheet_(sh, e); return; }
+    if (sh.getName() === SAVE.SHEET && e.range.getRow() >= 2 && e.range.getColumn() === headCol_(sh, FIX_HEAD)) { fixFromSheet_(sh, e); return; }
     if (sh.getName() === SAVE.SHEET && e.range.getColumn() === SCOL['ສະຖານະ'] && e.range.getRow() >= 2) {
       const v = e.range.getValue();
       if ((v === SSTATUS.WD_DONE || v === SSTATUS.RED_DONE) && holdSave_(sh, e)) return;
@@ -621,6 +622,32 @@ function bcelFromSheet_(sh, e) {
     e.range.setValue(true);
     try { SpreadsheetApp.getActive().toast('ລາຍການນີ້ກວດ BCEL ແລ້ວ · ຖ້າເງິນບໍ່ເຂົ້າແທ້ ໃຫ້ກົດ ❌ ໃນໜ້າພະນັກງານກ່ອນກວດ ຫຼື ແຈ້ງ Claude', 'ເອົາຕິກອອກບໍ່ໄດ້', 10); } catch (x) {}
   }
+}
+
+// ---------- ລູກຄ້າໂອນບໍ່ຕົງກັບຍອດທີ່ກົດ: ປັບຍອດຕາມສະລິບ (Toby 02/01/2027) ----------
+// ອອມຄຳ ຖັນ X "🔧 ໂອນບໍ່ຕົງ: ປັບຍອດຕາມສະລິບ" · ມີຊ່ອງຕິກເມື່ອລະບົບອ່ານສະລິບເຫັນຍອດບໍ່ຕົງ (ຝາກ)
+// ຕິກ → ຈຳນວນເງິນ ປ່ຽນເປັນຍອດໃນສະລິບ + ໝາຍເຫດ "🔧 ປັບຍອດ A → B" → ຖັນ V ຂຶ້ນປຸ່ມ "💬 ແຈ້ງປັບຍອດ" ສົ່ງ WhatsApp ຫາລູກຄ້າ
+// ຢືນຢັນເງິນເອງຫຼັງກວດ BCEL ຄືເກົ່າ · ລູກຄ້າຢາກອອມເພີ່ມ ໃຫ້ສ້າງລາຍການໃໝ່ໃນແອັບ
+const FIX_HEAD = '🔧 ໂອນບໍ່ຕົງ: ປັບຍອດຕາມສະລິບ';
+function headCol_(sh, head) { const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0]; const i = h.indexOf(head); return i >= 0 ? i + 1 : -1; }
+function fixAmt_(text) { const m = /ຍອດໃນສະລິບ ([\d,]+) ບໍ່ຕົງ/.exec(String(text || '')); return m ? Number(m[1].replace(/,/g, '')) : 0; }
+function fixTick_(sh, row) {
+  try { const c = headCol_(sh, FIX_HEAD); if (c < 0) return; const r = sh.getRange(row, c); if (!r.getDataValidation()) r.insertCheckboxes(); r.setValue(false); } catch (e) {}
+}
+function fixFromSheet_(sh, e) {
+  if (e.range.getValue() !== true) return;
+  const row = e.range.getRow(), g = h => sh.getRange(row, SCOL[h]).getValue();
+  const nc = sh.getRange(row, SCOL['ໝາຍເຫດແອັດມິນ']), note = String(nc.getValue() || '');
+  const amt = fixAmt_(g('ຜົນກວດສະລິບ')), old = Number(g('ຈຳນວນເງິນ (ກີບ)')) || 0, st = String(g('ສະຖານະ'));
+  const toast = (m, t) => { try { SpreadsheetApp.getActive().toast(m, t, 10); } catch (x) {} };
+  if (note.indexOf('🔧 ປັບຍອດ') >= 0) { toast('ລາຍການນີ້ປັບຍອດແລ້ວ', 'ປັບແລ້ວ'); return; }
+  if (String(g('ປະເພດ')) !== STYPE.DEP || !amt || amt === old || [SSTATUS.DEP_WAIT, SSTATUS.DEP_CHECK].indexOf(st) < 0) {
+    e.range.setValue(false); toast('ປັບໄດ້ສະເພາະ "ຝາກ" ທີ່ລະບົບອ່ານເຫັນຍອດໃນສະລິບບໍ່ຕົງ ແລະ ຍັງບໍ່ໄດ້ຢືນຢັນ', 'ປັບຍອດບໍ່ໄດ້'); return;
+  }
+  sh.getRange(row, SCOL['ຈຳນວນເງິນ (ກີບ)']).setValue(amt);
+  const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
+  nc.setValue((note ? note + ' | ' : '') + '🔧 ປັບຍອດ ' + kipTxt_(old) + ' → ' + kipTxt_(amt) + ' ຕາມສະລິບ (' + when + ') · ກວດ BCEL ແລ້ວຈຶ່ງຢືນຢັນ');
+  toast('ຈຳນວນເງິນປ່ຽນເປັນ ' + kipTxt_(amt) + ' ແລ້ວ · ກົດ 💬 ແຈ້ງປັບຍອດ ໃນຖັນ V ເພື່ອແຈ້ງລູກຄ້າ', '🔧 ປັບຍອດແລ້ວ');
 }
 
 // ---------- ບລັອກເງິນອອກ ຖ້າເງິນເຂົ້າຍັງບໍ່ໄດ້ກວດ BCEL (Toby 01/01/2027) ----------
@@ -1440,6 +1467,7 @@ const SSTATUS = {
 const SHEAD = ['ເລກລາຍການ', 'ເວລາ', 'ຊື່ລູກຄ້າ', 'ເບີໂທ', 'ປະເພດ', 'ຈຳນວນເງິນ (ກີບ)', 'ຄ່າທຳນຽມ (ກີບ)',
   'ລາຍການຄຳ', 'ນ້ຳໜັກ (g)', 'ສະລິບ', 'ເວລາແນບສະລິບ', 'ສະຖານະ', 'ຮັບເງິນຄືນທາງ', 'ໝາຍເຫດແອັດມິນ',
   'token', 'pin', 'ເວລາຢືນຢັນ', 'ຮູບສະລິບ', 'ສະລິບໂອນໃຫ້ລູກຄ້າ', 'ຜົນກວດສະລິບ'];   // ສະລິບໂອນໃຫ້ລູກຄ້າ: ແອັດມິນວາງຮູບ (ຮູບໃນຊ່ອງ) ຫຼື ລິ້ງ Drive ຫຼັງຈ່າຍເງິນຖອນ (Toby 28/12/2026)
+// ⚠️ ອອມຄຳ ຖັນ V = ປຸ່ມ WhatsApp (ຖາມຢືນຢັນ / ແຈ້ງໂອນແລ້ວ / ແຈ້ງປັບຍອດ) · W = ✅ ກວດ BCEL ເອງ · X = 🔧 ໂອນບໍ່ຕົງ: ປັບຍອດຕາມສະລິບ (Toby 02/01/2027)
 // ⚠️ ຖັນ U ຂອງຊີດ ອອມຄຳ = "💸 ຍອດທີ່ຕ້ອງໂອນໃຫ້ລູກຄ້າ" (ສູດ ARRAYFORMULA ໃນ U2 = ຈຳນວນເງິນ − ຄ່າທຳນຽມ ຂອງແຖວຖອນເງິນ, Toby 30/12/2026)
 // ຖັນ V = "💬 ຖາມຢືນຢັນລູກຄ້າ WhatsApp" (ສູດ LET+ARRAYFORMULA ໃນ V2: ລິ້ງ wa.me ພ້ອມຂໍ້ຄວາມ ສຳລັບແຖວຖອນເງິນ/ແລກຄຳ, Toby 1/1/2027)
 // ຖ້າເພີ່ມຫົວຖັນໃໝ່ໃນ SHEAD ຕ້ອງຍ້າຍຖັນ U, V ອອກກ່ອນ ບໍ່ດັ່ງນັ້ນຈະທັບກັນ · ສູດທັງສອງຈຳກັດແຖວດ້ວຍ COUNTA(A:A) ບໍ່ໃຫ້ແຖວໃໝ່ໄປລົງແຖວ 1001
@@ -1679,6 +1707,7 @@ function saveSlip_(b) {
   let chk = slipCheck_(Utilities.newBlob(bytes, m[1], t.id + '.jpg'), { id: t.id, amount: t.amount, from: laoTime_(t.time) });
   const sh = saveSheet_();
   sh.getRange(t.row, SCOL['ຜົນກວດສະລິບ']).setValue(chk.text);
+  if (t.type === STYPE.DEP && fixAmt_(chk.text)) fixTick_(sh, t.row);
   sh.getRange(t.row, SCOL['ສະລິບ']).setValue(file.getUrl());
   slipCell_(sh.getRange(t.row, SCOL['ຮູບສະລິບ']), b.thumb, t.id);
   stamp_(sh.getRange(t.row, SCOL['ເວລາແນບສະລິບ']));
