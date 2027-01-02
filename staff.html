@@ -343,6 +343,7 @@ dd.big{font-size:20px;color:var(--maroon)}
       <div id="g-laislip" class="note"></div>
       <label>ຄ່າລາຍທີ່ລູກຄ້າໂອນ (ກີບ) · ກວດກັບ BCEL</label>
       <input id="g-lai" type="text" inputmode="numeric" placeholder="ເຊັ່ນ 270,000" style="font-size:20px;font-weight:700">
+      <div id="g-laiwarn" class="msg bad" hidden></div>
       <label>📍 ທີ່ຢູ່ຈັດສົ່ງ (ລະບົບໃສ່ຈາກແອັບ · ແກ້ໄດ້)</label>
       <textarea id="g-addr" rows="2" maxlength="200" style="font-size:16px"></textarea>
       <label>ຝາກກັບ / ເລກພັດສະດຸ · ບໍ່ບັງຄັບ</label>
@@ -1045,6 +1046,10 @@ function renderGroup() {
   const la = os.map(x => x.lai).find(Boolean);
   $('g-laislip').innerHTML = la ? '💳 ລູກຄ້າແນບສະລິບຄ່າລາຍແລ້ວ · <a href="' + esc(la.url) + '" target="_blank" rel="noopener">ເປີດເບິ່ງສະລິບ</a>' + (la.amount ? ' · ລະບົບອ່ານໄດ້ ' + kip(la.amount) : '') : (ship ? '⚠️ ລູກຄ້າຍັງບໍ່ໄດ້ແນບສະລິບຄ່າລາຍໃນແອັບ · ກວດໃນ WhatsApp' : '');
   if (ship && la && la.amount) { $('g-lai').value = la.amount.toLocaleString('en-US'); $('g-lai').dispatchEvent(new Event('input')); }
+  // ຍອດທີ່ພິມບໍ່ຕົງກັບສະລິບ → ເຕືອນ ເພື່ອໃຫ້ບັນຊີຕົງ (Toby 02/01/2027)
+  $('g-lai').oninput = () => { const n = Number($('g-lai').value.replace(/[^0-9]/g, '')) || 0, w = $('g-laiwarn');
+    w.hidden = !(la && la.amount && n && n !== la.amount); w.textContent = '⚠️ ຍອດທີ່ພິມ ' + kip(n) + ' ບໍ່ຕົງກັບທີ່ລະບົບອ່ານຈາກສະລິບ ' + (la ? kip(la.amount) : '') + ' · ເປີດສະລິບ ແລະ BCEL ກວດອີກເທື່ອ'; };
+  $('g-lai').oninput();
   err('g-err');
   if (!ready) err('g-err', 'ມີບິນທີ່ບໍ່ພ້ອມມອບ (ເບິ່ງສະຖານະຂ້າງເທິງ)');
   else if (pend.length) err('g-err', '⛔ ບິນ ' + pend.map(x => x.bill).join(', ') + ' ຍັງບໍ່ໄດ້ກວດ BCEL · ກົດ ✓ ເງິນເຂົ້າແທ້ ໃນແຖບ ເງິນເຂົ້າ ກ່ອນ');

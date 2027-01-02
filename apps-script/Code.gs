@@ -1114,6 +1114,17 @@ function laiOf_(note) {
   const m = /💳 ສະລິບຄ່າລາຍ (\S+)(?: · ຍອດ ([\d,]+))?/.exec(String(note || ''));
   return m ? { url: m[1], amount: m[2] ? Number(m[2].replace(/,/g, '')) : 0 } : null;
 }
+// ຍອດໃນສະລິບຄ່າລາຍ: ເອົາຍອດທີ່ມີຈຸດພັນ (270,000 LAK) ກ່ອນ · ລາຍນ້ຳພື້ນຫຼັງຂອງ BCEL ມີຕົວເລກປົນ ເຄີຍອ່ານຜິດເປັນ 20,000 (ໂມນີ່ 02/01/2027)
+function laiAmount_(text) {
+  const U = String(text || '').toUpperCase(), c = {};
+  let m; const re = /(\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?\s*(?:LAK|KIP|₭|ກີບ)/g;
+  while ((m = re.exec(U))) { const v = Number(m[1].replace(/,/g, '')); if (v >= 1000) c[v] = (c[v] || 0) + 1; }
+  let best = Object.keys(c).sort((x, y) => c[y] - c[x] || y - x)[0];
+  if (best) return Number(best);
+  const p = slipParse_(text); (p.lak || []).forEach(v => { c[v] = (c[v] || 0) + 1; });
+  best = Object.keys(c).sort((x, y) => c[y] - c[x] || y - x)[0];
+  return best ? Number(best) : 0;
+}
 function laiSlip_(b) {
   const list = (Array.isArray(b.bills) ? b.bills : []).slice(0, GROUP.MAX);
   if (!list.length) throw new Error('ບໍ່ມີບິນ');
@@ -1124,7 +1135,7 @@ function laiSlip_(b) {
   const os = list.map(x => { const o = find_(x.bill, x.t); viewPin_('o' + o.bill, o.phone, o.pin, b.pin); if (o.status !== STATUS.READY) throw new Error('ບິນ ' + o.bill + ' ບໍ່ພ້ອມຮັບ'); return o; });
   const file = folder_().createFile(Utilities.newBlob(bytes, m[1], os[0].bill + '-ຄ່າລາຍ.' + (m[2] === 'jpeg' ? 'jpg' : m[2])));
   let amount = 0;
-  try { const p = slipParse_(slipOcr_(Utilities.newBlob(bytes, m[1], 'lai.jpg'))); amount = p.lak[0] || 0; } catch (e) {}
+  try { amount = laiAmount_(slipOcr_(Utilities.newBlob(bytes, m[1], 'lai.jpg'))); } catch (e) {}
   const when = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM/yyyy HH:mm');
   const addr = String(b.note || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim().slice(0, 200);
   if (addr) os.forEach(o => proxyNote_(o.bill, '📍 ທີ່ຢູ່ຈັດສົ່ງ: ' + addr + ' (' + when + ')'));
