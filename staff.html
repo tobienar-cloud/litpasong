@@ -496,11 +496,7 @@ $('pick-btn').onclick = async () => {
     const d = j.order;
     $('d-text').textContent = d.bill + ' · ' + d.name + ' · ' + d.item + ' × ' + d.qty + ' · ' + (d.doneAt || '') + (d.proxy ? ' · ຮັບແທນໂດຍ ' + d.proxy.name : '');
     rcpt('d-rcpt', [d]);
-    // ແຈ້ງເຈົ້າຂອງບິນທາງ WhatsApp ວ່າມອບຄຳແລ້ວ (Toby 01/01/2027)
-    const dg = String(d.phone || '').replace(/[^0-9]/g, ''), wa = dg.startsWith('856') ? dg : '856' + dg.replace(/^0/, '');
-    const wmsg = 'ສະບາຍດີ ' + d.name + ' 🙏 ຮ້ານຄຳລິດປະສົງ ແຈ້ງວ່າ ບິນ ' + d.bill + ' (' + d.item + ' × ' + d.qty + ') ມອບຄຳແລ້ວ ເວລາ ' + (d.doneAt || '') +
-      (d.proxy ? '\nຮັບແທນໂດຍ: ' + d.proxy.name : '') + '\n\nຖ້າທ່ານບໍ່ໄດ້ມາຮັບເອງ ຫຼື ບໍ່ໄດ້ໃຫ້ໃຜມາຮັບແທນ ກະລຸນາແຈ້ງຮ້ານທັນທີ\nຂອບໃຈທີ່ໄວ້ວາງໃຈ ຮ້ານຄຳລິດປະສົງ 💛';
-    $('d-wa').hidden = !dg; $('d-wa').href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(wmsg);
+    doneWa([d], {});
     history.replaceState(null, '', location.pathname);
     show('v-done');
   } catch (e) { err('pick-err', e.message); $('pick-btn').disabled = false; armed = false; $('pick-btn').textContent = 'ມອບຄຳແລ້ວ'; }
@@ -987,6 +983,31 @@ function rcpt(id, os, lai0) {
   };
 }
 
+// ---- ຂໍ້ຄວາມ WhatsApp ຫຼັງມອບຄຳ: ຫຼັກຖານ + ລາຍລະອຽດໃຫ້ລູກຄ້າ (Toby 02/01/2027) ----
+// ລາຍການບິນ · ນ້ຳໜັກ · ລາຄາ · ວັນສັ່ງ/ຢືນຢັນ · ເວລາຮັບຄຳ · ຄ່າລາຍ · ລວມທັງໝົດ · ຜູ້ຮັບແທນ · ເລກພັດສະດຸ
+function doneWa(ds, o) {
+  const d = ds[0], a = $('d-wa'), inp = document.querySelector('#d-rcpt .rc-lai');
+  const g = Math.round(ds.reduce((s, x) => s + (Number(x.grams) || 0), 0) * 1000) / 1000, sum = ds.reduce((s, x) => s + (Number(x.total) || 0), 0);
+  const build = () => {
+    const lai = inp ? Number(inp.value.replace(/[^0-9]/g, '')) || 0 : 0;
+    return ['ສະບາຍດີ ' + (d.name || '') + ' 🙏', 'ຮ້ານຄຳລິດປະສົງ ແຈ້ງວ່າ ' + (o.ship ? 'ຝາກສົ່ງຄຳໃຫ້ແລ້ວ 📦' : 'ມອບຄຳແລ້ວ ✅'), '',
+      '🧾 ລາຍລະອຽດ']
+      .concat(ds.map((x, i) => (i + 1) + ') ບິນ ' + x.bill + '\n   ' + x.item + (Number(x.qty) > 1 ? ' × ' + x.qty : '') + (x.grams ? ' · ' + x.grams + ' g' : '') + (Number(x.total) ? ' · ' + kip(x.total) : '')
+        + (x.created ? '\n   ສັ່ງ ' + x.created : '') + (x.paidAt ? ' · ຢືນຢັນ ' + x.paidAt : '')))
+      .concat(['', (g ? 'ລວມນ້ຳໜັກ ' + g + ' g · ' : '') + 'ຄ່າຄຳ ' + kip(sum),
+        lai ? 'ຄ່າລາຍ ' + kip(lai) : null, lai ? 'ລວມທັງໝົດ ' + kip(sum + lai) : null,
+        (o.ship ? 'ເວລາຝາກສົ່ງ ' : 'ເວລາຮັບຄຳ ') + (d.doneAt || ''),
+        d.proxy ? 'ຮັບແທນໂດຍ: ' + d.proxy.name : null, o.ship && o.trk ? 'ຝາກກັບ / ເລກພັດສະດຸ: ' + o.trk : null, '',
+        (o.ship ? 'ເມື່ອໄດ້ຮັບແລ້ວ ກະລຸນາແຈ້ງຮ້ານແດ່ · ' : '') + 'ຖ້າທ່ານບໍ່ໄດ້ເປັນຜູ້ຂໍ ຫຼື ບໍ່ໄດ້ໃຫ້ໃຜມາຮັບແທນ ກະລຸນາແຈ້ງຮ້ານທັນທີ',
+        'ຂອບໃຈທີ່ໄວ້ວາງໃຈ ຮ້ານຄຳລິດປະສົງ 💛'])
+      
+      .filter(l => l !== null).join('\n');
+  };
+  const set = () => { a.href = 'https://wa.me/' + waNum(d.phone) + '?text=' + encodeURIComponent(build()); };
+  a.hidden = !String(d.phone || '').replace(/[^0-9]/g, ''); set();
+  if (inp) inp.addEventListener('input', set);
+}
+
 // ---- 🎁 ມອບຄຳຫຼາຍບິນ ດ້ວຍ QR ລວມ · ກົດປຸ່ມດຽວ ສະຖານະປ່ຽນທັງໝົດ (Toby 02/01/2027) ----
 async function lookupGroup(gq) {
   stopCam(); err('scan-err');
@@ -1038,11 +1059,7 @@ $('g-btn').onclick = async () => {
     const ds = j.orders, d = ds[0], trk = $('g-track').value.trim();
     $('d-text').textContent = ds.map(x => x.bill).join(', ') + ' · ' + d.name + ' · ' + (d.doneAt || '') + (ship ? ' · 📦 ຝາກສົ່ງ' : '');
     rcpt('d-rcpt', ds, Number($('g-lai').value.replace(/[^0-9]/g, '')) || 0);
-    const wmsg = 'ສະບາຍດີ ' + d.name + ' 🙏 ຮ້ານຄຳລິດປະສົງ ແຈ້ງວ່າ ' + (ship ? 'ຝາກສົ່ງຄຳໃຫ້ແລ້ວ 📦' : 'ມອບຄຳແລ້ວ ✅') + '\n'
-      + ds.map((x, i) => (i + 1) + ') ບິນ ' + x.bill + ' · ' + x.item + (Number(x.qty) > 1 ? ' × ' + x.qty : '')).join('\n')
-      + '\nເວລາ ' + (d.doneAt || '') + (ship && trk ? '\nຝາກກັບ / ເລກພັດສະດຸ: ' + trk : '')
-      + '\n\n' + (ship ? 'ເມື່ອໄດ້ຮັບແລ້ວ ກະລຸນາແຈ້ງຮ້ານແດ່ · ' : '') + 'ຖ້າທ່ານບໍ່ໄດ້ເປັນຜູ້ຂໍ ກະລຸນາແຈ້ງຮ້ານທັນທີ\nຂອບໃຈທີ່ໄວ້ວາງໃຈ ຮ້ານຄຳລິດປະສົງ 💛';
-    $('d-wa').hidden = false; $('d-wa').href = 'https://wa.me/' + waNum(d.phone) + '?text=' + encodeURIComponent(wmsg);
+    doneWa(ds, { ship: ship, trk: trk });
     GROUP = null; history.replaceState(null, '', location.pathname); show('v-done');
   } catch (e) { err('g-err', /unknown action/.test(e.message) ? 'ຕ້ອງວາງ Code.gs ໃໝ່ກ່ອນ' : e.message); btn.disabled = false; btn.dataset.arm = ''; }
 };
