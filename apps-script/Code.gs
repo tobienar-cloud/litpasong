@@ -125,6 +125,8 @@ function doPost(e) {
     if (body.action === 'order_view') { const o = find_(body.bill, body.t); viewPin_('o' + o.bill, o.phone, o.pin, body.pin); return json_({ ok: true, order: ownerOrder_(publicOrder_(o)) }); }
     if (body.action === 'order_proxy') return json_({ ok: true, order: orderProxy_(body) });
     if (body.action === 'sell_request') return json_(Object.assign({ ok: true }, sellRequest_(body)));
+    if (body.action === 'staff_lookup_group') return json_(Object.assign({ ok: true }, staffLookupGroup_(body)));
+    if (body.action === 'staff_pickup_group') return json_(Object.assign({ ok: true }, staffPickupGroup_(body)));
     if (body.action === 'staff_payout') return json_(Object.assign({ ok: true }, staffPayout_(body)));
     if (body.action === 'staff_sell_set') return json_({ ok: true, sell: staffSellSet_(body) });
     if (body.action === 'staff_sellreq_ok') return json_(Object.assign({ ok: true }, staffSellReqOk_(body)));
@@ -905,7 +907,8 @@ function staffLookup_(b) {
   return { staff: staff, order: o };
 }
 
-function staffPickup_(b) {
+function staffPickup_(b, opt) {
+  opt = opt || {};  // opt ມາຈາກ staffPickupGroup_ ເທົ່ານັ້ນ (ບໍ່ແມ່ນຈາກລູກຄ້າ)
   const staff = staffAuth_(b.pin);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -917,13 +920,13 @@ function staffPickup_(b) {
     if (now !== STATUS.READY) throw new Error('ບິນນີ້ຍັງມອບຄຳບໍ່ໄດ້ ສະຖານະ: ' + now);
     // ກວດຄົນຮັບ (Toby 01/01/2027): ໃບໜ້າ/ບັດ ທຸກເທື່ອ · QR ຕ້ອງສົດຈາກແອັບ ຫຼື ພະນັກງານຢືນຢັນເອງ · ຜູ້ຮັບແທນທີ່ແຈ້ງໄວ້ ບໍ່ຕ້ອງໃຊ້ QR
     const bill0 = f.r[COL['ເລກບິນ'] - 1], proxy = proxyGet_(bill0), age = qrAge_(bill0, b.tok);
-    const qrFresh = age >= -2 && age <= QRSEC.KEEP;
+    const qrFresh = opt.groupFresh || (age >= -2 && age <= QRSEC.KEEP);
     // 📦 ສົ່ງພັດສະດຸ (Toby 02/01/2027): ລູກຄ້າບໍ່ໄດ້ມາເອງ · ແທນການກວດໜ້າ/QR ຕ້ອງຢືນຢັນວ່າລູກຄ້າຂໍທາງ WhatsApp ຈາກເບີທີ່ສະໝັກ ແລະ ໂອນຄ່າລາຍແລ້ວ
-    const ship = !!b.ship;
-    if (ship && !b.shipOk) throw new Error('📦 ຕິກຢືນຢັນກ່ອນ: ລູກຄ້າຂໍສົ່ງພັດສະດຸທາງ WhatsApp ຈາກເບີທີ່ສະໝັກ ແລະ ໂອນຄ່າລາຍແລ້ວ');
-    if (!ship && !b.faceOk) throw new Error(proxy ? 'ກວດບັດປະຈຳຕົວຂອງຜູ້ຮັບແທນ ' + proxy.name + ' ກ່ອນມອບຄຳ' : 'ກວດໃບໜ້າກັບຮູບໃນແອັບ (ຫຼື ບັດປະຈຳຕົວ) ກ່ອນມອບຄຳ · ຖ້າໜ້ານີ້ບໍ່ມີຊ່ອງກວດ ໃຫ້ໂຫຼດໜ້າໃໝ່');
+    const ship = !!b.ship || !!opt.ship;
+    if (ship && !b.shipOk && !opt.trusted) throw new Error('📦 ຕິກຢືນຢັນກ່ອນ: ລູກຄ້າຂໍສົ່ງພັດສະດຸທາງ WhatsApp ຈາກເບີທີ່ສະໝັກ ແລະ ໂອນຄ່າລາຍແລ້ວ');
+    if (!ship && !b.faceOk && !opt.trusted) throw new Error(proxy ? 'ກວດບັດປະຈຳຕົວຂອງຜູ້ຮັບແທນ ' + proxy.name + ' ກ່ອນມອບຄຳ' : 'ກວດໃບໜ້າກັບຮູບໃນແອັບ (ຫຼື ບັດປະຈຳຕົວ) ກ່ອນມອບຄຳ · ຖ້າໜ້ານີ້ບໍ່ມີຊ່ອງກວດ ໃຫ້ໂຫຼດໜ້າໃໝ່');
     if (!ship && !proxy && !qrFresh && !b.qrOk) throw new Error('QR ບໍ່ແມ່ນຈາກແອັບສົດ (ອາດເປັນຮູບແຄັບ ຫຼື ສົ່ງຕໍ່) · ໃຫ້ລູກຄ້າເປີດແອັບແລ້ວສະແກນໃໝ່ ຫຼື ຢືນຢັນກັບເຈົ້າຂອງບິນກ່ອນ');
-    const lai = Math.round(Number(String(b.lai || '').replace(/[^0-9]/g, '')) || 0), trk = String(b.track || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const lai = opt.noLai ? 0 : Math.round(Number(String(b.lai || '').replace(/[^0-9]/g, '')) || 0), trk = String(b.track || '').replace(/\s+/g, ' ').trim().slice(0, 60);
     const who = ship ? '📦 ສົ່ງພັດສະດຸ' + (trk ? ' ເລກ ' + trk : '') + (lai ? ' · ຄ່າລາຍ ໂອນ ' + kipTxt_(lai) + ' ກີບ' : '') : (proxy ? 'ຮັບແທນໂດຍ ' + proxy.name + (proxy.phone ? ' ' + proxy.phone : '') + ' (ກວດບັດ)' : 'ກວດໃບໜ້າແລ້ວ') + (proxy ? '' : qrFresh ? ' · QR ສົດ' : ' · QR ບໍ່ສົດ ພະນັກງານຢືນຢັນ');
     const nc0 = f.sh.getRange(f.row, COL['ໝາຍເຫດແອັດມິນ']);
     if (autoPending_(nc0.getValue())) {
@@ -1017,6 +1020,57 @@ function staffProxy_(b) {
   const o = staffView_(staffFind_(b.bill));
   o.qr = { state: 'none' };
   return { staff: staff, order: o };
+}
+
+// ---------- QR ລວມບິນ: ຮັບຄຳຫຼາຍບິນເທື່ອດຽວ (Toby 02/01/2027) ----------
+// staff.html#G~LPS-a,LPS-b~<ນາທີ>.<sig>  G = ມາຮັບທີ່ຮ້ານ (QR ສົດ ≤ 2 ນາທີ)
+// staff.html#S~LPS-a,LPS-b~<ນາທີ>.<sig>  S = ຝາກສົ່ງ: ລູກຄ້າແຄັບສົ່ງມາທາງ WhatsApp · ໃຊ້ໄດ້ 48 ຊົ່ວໂມງ
+// sig = sha256(qrKey ຂອງບິນທຳອິດ | ເລກບິນທັງໝົດ | ນາທີ | G/S) 12 ຕົວ · qrKey ໄດ້ສະເພາະເຈົ້າຂອງທີ່ໃສ່ PIN ຖືກ
+const GROUP = { MAX: 10, SHIP_MIN: 2880 };
+function groupSig_(bills, m, mode) {
+  return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, qrKey_(bills[0]) + '|' + bills.join(',') + '|' + m + '|' + mode, Utilities.Charset.UTF_8)).slice(0, 12);
+}
+function groupCheck_(b) {
+  const mode = b.mode === 'S' ? 'S' : 'G';
+  const bills = (Array.isArray(b.bills) ? b.bills : []).map(x => String(x).trim().toUpperCase()).filter(x => /^LPS-\d{8}-\d{4}$/.test(x)).slice(0, GROUP.MAX);
+  if (bills.length < 1) throw new Error('ບໍ່ມີເລກບິນໃນ QR');
+  const mm = /^(\d{6,})\.([0-9a-f]{12})$/.exec(String(b.tok || ''));
+  let state = 'bad', age = null;
+  if (mm && groupSig_(bills, Number(mm[1]), mode) === mm[2]) {
+    age = Math.floor(Date.now() / QRSEC.STEP) - Number(mm[1]);
+    state = mode === 'S' ? (age >= -2 && age <= GROUP.SHIP_MIN ? 'ship' : 'old') : (age >= -2 && age <= QRSEC.FRESH ? 'ok' : 'old');
+  }
+  return { mode: mode, bills: bills, state: state, age: age };
+}
+function staffLookupGroup_(b) {
+  const staff = staffAuth_(b.pin);
+  const g = groupCheck_(b);
+  const orders = g.bills.map(x => staffView_(staffFind_(x)));
+  const p8 = phone8_(orders[0].phone);
+  if (orders.some(o => phone8_(o.phone) !== p8)) throw new Error('ບິນໃນ QR ນີ້ບໍ່ແມ່ນຂອງເຈົ້າຂອງຄົນດຽວກັນ · ຢ່າມອບຄຳ');
+  return { staff: staff, group: { mode: g.mode, state: g.state, age: g.age, orders: orders } };
+}
+function staffPickupGroup_(b) {
+  staffAuth_(b.pin);
+  const g = groupCheck_(b);
+  if (g.state === 'bad') throw new Error('QR ລວມບິນບໍ່ຖືກຕ້ອງ · ຢ່າມອບຄຳ');
+  if (g.mode === 'S' && g.state !== 'ship') throw new Error('QR ຝາກສົ່ງນີ້ໝົດອາຍຸແລ້ວ (ເກີນ 48 ຊົ່ວໂມງ) · ໃຫ້ລູກຄ້າສ້າງ QR ໃໝ່ໃນແອັບ');
+  if (g.mode === 'G' && g.state !== 'ok') throw new Error('QR ບໍ່ສົດ (ອາດເປັນຮູບແຄັບ) · ໃຫ້ລູກຄ້າເປີດແອັບແລ້ວສະແກນໃໝ່');
+  const views = g.bills.map(x => staffView_(staffFind_(x)));
+  const p8 = phone8_(views[0].phone);
+  if (views.some(o => phone8_(o.phone) !== p8)) throw new Error('ບິນບໍ່ແມ່ນຂອງເຈົ້າຂອງຄົນດຽວກັນ');
+  // ກົດເທື່ອດຽວ (Toby 02/01/2027): QR ລວມທີ່ເຈົ້າຂອງສ້າງດ້ວຍ PIN = ຢືນຢັນຕົວ · ຍັງບລັອກຖ້າມີບິນທີ່ຍັງບໍ່ໄດ້ກວດ BCEL
+  const pend = views.filter(o => o.autoPending);
+  if (pend.length) throw new Error('ບິນ ' + pend.map(o => o.bill).join(', ') + ' ລະບົບຢືນຢັນອັດຕະໂນມັດ ຍັງບໍ່ໄດ້ກວດ BCEL · ກົດ ✓ ເງິນເຂົ້າແທ້ ໃນແຖບ ເງິນເຂົ້າ ກ່ອນ');
+  const notReady = views.filter(o => o.status !== STATUS.READY);
+  if (notReady.length) throw new Error('ມີບິນທີ່ມອບບໍ່ໄດ້: ' + notReady.map(o => o.bill + ' (' + o.status + ')').join(', '));
+  const done = [];
+  g.bills.forEach((bill, i) => {
+    const r = staffPickup_(Object.assign({}, b, { bill: bill, tok: '' }),
+      { groupFresh: g.mode === 'G', ship: g.mode === 'S', noLai: i > 0, trusted: true });
+    done.push(r.order);
+  });
+  return { orders: done, mode: g.mode };
 }
 
 // ---------- ຄຳຂໍຂາຍຄືນຈາກແອັບ (Toby 01/01/2027) ----------
@@ -2688,7 +2742,8 @@ function profile_(b) {
   if (last > 1) {
     sh.getRange(2, 1, last - 1, HEAD.length).getValues().forEach((r, i) => {
       if (phone8_(r[COL['ເບີໂທ'] - 1]) === p8 && r[COL['pin'] - 1] === h) {
-        orders.push(Object.assign(publicOrder_(rowObj_(r, i + 2)), { t: r[COL['token'] - 1] }));
+        const po = publicOrder_(rowObj_(r, i + 2));
+        orders.push(Object.assign(po, { t: r[COL['token'] - 1] }, po.status === STATUS.READY ? { qrKey: qrKey_(po.bill) } : {}));
       }
     });
   }

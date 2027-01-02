@@ -170,6 +170,7 @@ dd.big{font-size:20px;color:var(--maroon)}
     <p class="note" style="text-align:center;margin-top:-6px">ໃບຈອງ (ມອບຄຳ / ຮັບເງິນສົດ) · ບັດສະມາຊິກ (ເພີ່ມແຕ້ມ) · ລາຍການຝາກ SAV (ຮັບເງິນສົດ)</p>
     <div id="cam" hidden><video id="video" playsinline muted></video><div class="frame"></div></div>
     <button class="btn line" id="scan-stop" hidden>ປິດກ້ອງ</button>
+    <label class="btn line" style="text-align:center;cursor:pointer">🖼 ສະແກນຈາກຮູບ (QR ທີ່ລູກຄ້າແຄັບສົ່ງມາທາງ WhatsApp)<input id="scan-file" type="file" accept="image/*" hidden></label>
     <div class="card">
       <label for="bill">ຫຼື ພິມເລກບິນ / ເລກ SAV</label>
       <div class="row"><input id="bill" type="text" autocapitalize="characters" placeholder="LPS-20261128-0001" style="flex:2"><button class="btn maroon" id="find-btn" style="flex:1">ຄົ້ນຫາ</button></div>
@@ -329,6 +330,24 @@ dd.big{font-size:20px;color:var(--maroon)}
     <button class="btn line" id="m-next">ສະແກນລາຍການອື່ນ</button>
   </section>
 
+  <section class="card" id="v-group" hidden>
+    <span class="pill ready" id="g-pill"></span>
+    <div id="g-qr" class="msg" hidden></div>
+    <div class="who"><img id="g-photo" alt="ຮູບລູກຄ້າ" hidden><div><div class="nm" id="g-name"></div><div class="note" id="g-phone"></div></div></div>
+    <div class="note" id="g-addr"></div>
+    <div id="g-list" style="display:grid;gap:8px"></div>
+    <div id="g-total" style="font-size:18px;font-weight:800"></div>
+    <div id="g-ship" hidden style="display:grid;gap:6px;background:#eef3ff;border:1px solid #9bb4ee;border-radius:12px;padding:10px">
+      <label>ຄ່າລາຍທີ່ລູກຄ້າໂອນ (ກີບ) · ບໍ່ບັງຄັບ</label>
+      <input id="g-lai" type="text" inputmode="numeric" placeholder="ເຊັ່ນ 270,000" style="font-size:20px;font-weight:700">
+      <label>ຝາກກັບ / ເລກພັດສະດຸ · ບໍ່ບັງຄັບ</label>
+      <input id="g-track" type="text" maxlength="60">
+    </div>
+    <div id="g-err" class="msg bad" hidden></div>
+    <button class="btn big maroon" id="g-btn" disabled>ມອບຄຳທັງໝົດ</button>
+    <button class="btn line" id="g-back">← ກັບ</button>
+  </section>
+
   <section id="v-done" hidden style="display:grid;gap:14px">
     <div class="done-box"><b>✓ ມອບຄຳສຳເລັດ</b><span id="d-text"></span></div>
     <a class="btn big" id="d-wa" target="_blank" rel="noopener" style="background:#1f8f4e;color:#fff;text-align:center;text-decoration:none">💬 ແຈ້ງເຈົ້າຂອງບິນທາງ WhatsApp ວ່າຮັບຄຳແລ້ວ</a>
@@ -342,7 +361,12 @@ dd.big{font-size:20px;color:var(--maroon)}
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwZGKzQiZDxkUevDo-4PY_Xt5TtnErjBkAryQ8Sb8N1cwv67FImKLI7E33VxF4jfO361g/exec';
 const $ = id => document.getElementById(id);
 const ST = { READY: 'ຈ່າຍແລ້ວ ພ້ອມຮັບ', DONE: 'ຮັບຄຳແລ້ວ', WAIT_PAY: 'ລໍຖ້າໂອນເງິນ', WAIT_CHECK: 'ລໍຖ້າກວດເງິນ', SOLD: 'ຂາຍຄືນໃຫ້ຮ້ານ' };
-let PIN = '', ORDER = null, stream = null, armed = false, TOK = '';
+let PIN = '', ORDER = null, stream = null, armed = false, TOK = '', GROUP = null;
+// QR ລວມບິນ: #G~LPS-a,LPS-b~<ນາທີ>.<sig> ມາຮັບທີ່ຮ້ານ · #S~… ຝາກສົ່ງ (ລູກຄ້າແຄັບສົ່ງມາ) (Toby 02/01/2027)
+function groupFrom(text) {
+  const m = /#?([GS])~((?:LPS-\d{8}-\d{4},?){1,10})~(\d{6,}\.[0-9a-f]{12})/i.exec(String(text || ''));
+  return m ? { mode: m[1].toUpperCase(), bills: m[2].split(',').filter(Boolean).map(x => x.toUpperCase()), tok: m[3].toLowerCase() } : null;
+}
 // QR ໃນແອັບປ່ຽນທຸກນາທີ: ...#LPS-…~<ນາທີ>.<ລາຍເຊັນ> (Toby 01/01/2027)
 function tokFrom(text) { const m = /~(\d{6,}\.[0-9a-f]{12})/i.exec(String(text || '')); return m ? m[1].toLowerCase() : ''; }
 const store = { get(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }, set(k,v){ try { v ? localStorage.setItem(k,v) : localStorage.removeItem(k); } catch(e){} } };
@@ -362,7 +386,7 @@ async function post(params, quiet) {
     return j;
   } finally { if (!quiet) { BUSY = Math.max(0, BUSY - 1); busyBar.hidden = !BUSY; } }
 }
-function show(id) { ['v-login','v-scan','v-order','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') setTab(TAB); }
+function show(id) { ['v-login','v-scan','v-order','v-group','v-done','v-save','v-member'].forEach(v => $(v).hidden = v !== id); window.scrollTo(0,0); if (id === 'v-scan') setTab(TAB); }
 function err(id, t) { $(id).textContent = t || ''; $(id).hidden = !t; }
 function billFrom(text) { const m = /(LPS|SAV)-\d{8}-\d{4}|LPM-\d{8}-[0-9A-F]{10}/i.exec(String(text || '')); return m ? m[0].toUpperCase() : ''; }
 const kip = n => Number(n || 0).toLocaleString('en-US') + ' ກີບ';
@@ -376,8 +400,8 @@ async function login(pin, silent) {
     $('who-staff').textContent = 'ພະນັກງານ: ' + j.staff;
     $('logout').hidden = false;
     if ($('remember').checked) store.set('lps_staff_pin', pin);
-    const b = billFrom(location.hash);
-    if (b) lookup(b, tokFrom(location.hash)); else show('v-scan');
+    const gq = groupFrom(location.hash), b = billFrom(location.hash);
+    if (gq) lookupGroup(gq); else if (b) lookup(b, tokFrom(location.hash)); else show('v-scan');
     watchResets();
   } catch (e) {
     PIN = ''; store.set('lps_staff_pin', '');
@@ -802,7 +826,8 @@ async function startCam() {
       c.width = w; c.height = h; ctx.drawImage(v, 0, 0, w, h);
       const code = window.jsQR && jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
       if (code && code.data) {
-        const b = billFrom(code.data);
+        const gq = groupFrom(code.data), b = billFrom(code.data);
+        if (gq) { if (navigator.vibrate) navigator.vibrate(80); return lookupGroup(gq); }
         if (b) { if (navigator.vibrate) navigator.vibrate(80); $('bill').value = b; return lookup(b, tokFrom(code.data)); }
         err('scan-err', 'QR ນີ້ບໍ່ແມ່ນຂອງຮ້ານ (ໃບຈອງ, ບັດສະມາຊິກ ຫຼື ລາຍການຝາກ)');
       }
@@ -817,7 +842,7 @@ function stopCam() {
 }
 $('scan-btn').onclick = startCam;
 $('scan-stop').onclick = stopCam;
-window.addEventListener('hashchange', () => { const b = billFrom(location.hash); if (b && PIN) lookup(b, tokFrom(location.hash)); });
+window.addEventListener('hashchange', () => { if (!PIN) return; const gq = groupFrom(location.hash), b = billFrom(location.hash); if (gq) lookupGroup(gq); else if (b) lookup(b, tokFrom(location.hash)); });
 
 const saved = store.get('lps_staff_pin');
 if (saved) { $('pin').value = saved; login(saved, true); } else show('v-login');
@@ -927,6 +952,76 @@ function renderWd(list) {
     + '<a class="btn line" target="_blank" rel="noopener" style="text-align:center;text-decoration:none" href="https://wa.me/' + waNum(x.phone) + '">💬 ເປີດ WhatsApp ລູກຄ້າ</a></div>').join('');
   wirePay('wd', $('wd-list'), list, () => 0, 'wd-err');
 }
+
+// ---- 🎁 ມອບຄຳຫຼາຍບິນ ດ້ວຍ QR ລວມ · ກົດປຸ່ມດຽວ ສະຖານະປ່ຽນທັງໝົດ (Toby 02/01/2027) ----
+async function lookupGroup(gq) {
+  stopCam(); err('scan-err');
+  try {
+    const j = await post({ action: 'staff_lookup_group', bills: gq.bills, tok: gq.tok, mode: gq.mode });
+    GROUP = Object.assign({}, gq, j.group); renderGroup();
+  } catch (e) { show('v-scan'); err('scan-err', /unknown action/.test(e.message) ? 'ຕ້ອງວາງ Code.gs ໃໝ່ກ່ອນ' : e.message); }
+}
+function renderGroup() {
+  const g = GROUP, os = g.orders, o = os[0], ship = g.mode === 'S', st = g.state;
+  const ready = os.every(x => x.status === ST.READY), pend = os.filter(x => x.autoPending);
+  $('g-pill').textContent = (ship ? '📦 ຝາກສົ່ງ · ' : '🎁 ຮັບທີ່ຮ້ານ · ') + os.length + ' ບິນ';
+  const good = ship ? st === 'ship' : st === 'ok';
+  $('g-qr').hidden = false; $('g-qr').className = 'msg ' + (good ? 'good' : 'bad');
+  $('g-qr').textContent = st === 'ok' ? '✓ QR ລວມບິນ ສົດຈາກແອັບ'
+    : st === 'ship' ? '✓ QR ຝາກສົ່ງ ຖືກຕ້ອງ · ກວດວ່າລູກຄ້າສົ່ງມາຈາກເບີ ' + (o.phone || '') + ' ແທ້'
+    : st === 'old' ? (ship ? '⛔ QR ຝາກສົ່ງໝົດອາຍຸ (ເກີນ 48 ຊົ່ວໂມງ) · ໃຫ້ລູກຄ້າສ້າງໃໝ່' : '⛔ QR ເກົ່າ (ອາດເປັນຮູບແຄັບ) · ໃຫ້ລູກຄ້າເປີດແອັບແລ້ວສະແກນໃໝ່')
+    : '⛔ QR ບໍ່ຖືກຕ້ອງ (ອາດປອມ) · ຢ່າມອບຄຳ';
+  $('g-photo').hidden = !o.photo; if (o.photo) $('g-photo').src = o.photo;
+  $('g-name').textContent = o.name || '—'; $('g-phone').textContent = o.phone || '';
+  $('g-addr').textContent = [o.dob ? 'ວັນເກີດ ' + o.dob : '', o.address ? 'ທີ່ຢູ່ ' + o.address : ''].filter(Boolean).join(' · ');
+  $('g-list').innerHTML = os.map(x => '<div style="display:flex;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff">'
+    + '<span><b>' + esc(x.item) + (Number(x.qty) > 1 ? ' × ' + esc(x.qty) : '') + '</b><br><span class="note">' + esc(x.bill) + '</span></span>'
+    + '<span class="pill ' + (x.status === ST.READY ? 'ready' : 'off') + '">' + esc(x.status) + '</span></div>').join('');
+  const gsum = os.reduce((a, x) => a + (Number(x.grams) || 0), 0);
+  $('g-total').textContent = 'ລວມ ' + (Math.round(gsum * 1000) / 1000) + ' g · ' + os.length + ' ບິນ' + (os.length > 1 ? ' · ລວມເປັນຊິ້ນດຽວໄດ້' : '');
+  $('g-ship').hidden = !ship; $('g-lai').value = ''; $('g-track').value = '';
+  err('g-err');
+  if (!ready) err('g-err', 'ມີບິນທີ່ບໍ່ພ້ອມມອບ (ເບິ່ງສະຖານະຂ້າງເທິງ)');
+  else if (pend.length) err('g-err', '⛔ ບິນ ' + pend.map(x => x.bill).join(', ') + ' ຍັງບໍ່ໄດ້ກວດ BCEL · ກົດ ✓ ເງິນເຂົ້າແທ້ ໃນແຖບ ເງິນເຂົ້າ ກ່ອນ');
+  $('g-btn').disabled = !good || !ready || pend.length > 0; $('g-btn').dataset.arm = '';
+  $('g-btn').textContent = (ship ? '📦 ຝາກສົ່ງແລ້ວ · ' : '✅ ມອບຄຳແລ້ວ · ') + 'ປ່ຽນສະຖານະ ' + os.length + ' ບິນ';
+  show('v-group');
+}
+$('g-lai').addEventListener('input', () => { const n = Number($('g-lai').value.replace(/[^0-9]/g, '')) || 0; $('g-lai').value = n ? n.toLocaleString('en-US') : ''; });
+$('g-back').onclick = () => { GROUP = null; history.replaceState(null, '', location.pathname); show('v-scan'); };
+$('g-btn').onclick = async () => {
+  const g = GROUP, ship = g.mode === 'S', btn = $('g-btn');
+  if (btn.dataset.arm !== '1') { btn.dataset.arm = '1'; btn.textContent = 'ກົດອີກເທື່ອ ເພື່ອຢືນຢັນ'; return; }
+  btn.disabled = true; err('g-err');
+  try {
+    const j = await post({ action: 'staff_pickup_group', bills: g.bills, tok: g.tok, mode: g.mode, lai: $('g-lai').value, track: $('g-track').value });
+    const ds = j.orders, d = ds[0], trk = $('g-track').value.trim();
+    $('d-text').textContent = ds.map(x => x.bill).join(', ') + ' · ' + d.name + ' · ' + (d.doneAt || '') + (ship ? ' · 📦 ຝາກສົ່ງ' : '');
+    const wmsg = 'ສະບາຍດີ ' + d.name + ' 🙏 ຮ້ານຄຳລິດປະສົງ ແຈ້ງວ່າ ' + (ship ? 'ຝາກສົ່ງຄຳໃຫ້ແລ້ວ 📦' : 'ມອບຄຳແລ້ວ ✅') + '\n'
+      + ds.map((x, i) => (i + 1) + ') ບິນ ' + x.bill + ' · ' + x.item + (Number(x.qty) > 1 ? ' × ' + x.qty : '')).join('\n')
+      + '\nເວລາ ' + (d.doneAt || '') + (ship && trk ? '\nຝາກກັບ / ເລກພັດສະດຸ: ' + trk : '')
+      + '\n\n' + (ship ? 'ເມື່ອໄດ້ຮັບແລ້ວ ກະລຸນາແຈ້ງຮ້ານແດ່ · ' : '') + 'ຖ້າທ່ານບໍ່ໄດ້ເປັນຜູ້ຂໍ ກະລຸນາແຈ້ງຮ້ານທັນທີ\nຂອບໃຈທີ່ໄວ້ວາງໃຈ ຮ້ານຄຳລິດປະສົງ 💛';
+    $('d-wa').hidden = false; $('d-wa').href = 'https://wa.me/' + waNum(d.phone) + '?text=' + encodeURIComponent(wmsg);
+    GROUP = null; history.replaceState(null, '', location.pathname); show('v-done');
+  } catch (e) { err('g-err', /unknown action/.test(e.message) ? 'ຕ້ອງວາງ Code.gs ໃໝ່ກ່ອນ' : e.message); btn.disabled = false; btn.dataset.arm = ''; }
+};
+// ສະແກນ QR ຈາກຮູບ (ຮູບທີ່ລູກຄ້າແຄັບສົ່ງມາທາງ WhatsApp)
+$('scan-file').onchange = async () => {
+  const f = $('scan-file').files && $('scan-file').files[0]; $('scan-file').value = ''; err('scan-err');
+  if (!f || !window.jsQR) return;
+  try {
+    const url = await shrink(f, 1400, 0.95), img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const code = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
+    if (!code || !code.data) return err('scan-err', 'ອ່ານ QR ໃນຮູບບໍ່ໄດ້ · ລອງແຄັບໃຫ້ QR ໃຫຍ່ ແລະ ຊັດກວ່ານີ້');
+    const gq = groupFrom(code.data), b = billFrom(code.data);
+    if (gq) return lookupGroup(gq);
+    if (b) { $('bill').value = b; return lookup(b, tokFrom(code.data)); }
+    err('scan-err', 'QR ນີ້ບໍ່ແມ່ນຂອງຮ້ານ');
+  } catch (e) { err('scan-err', 'ເປີດຮູບບໍ່ໄດ້'); }
+};
 
 // ---- 📲 ເວລາຮັບຊື້ຄືນ (Toby 01/01/2027) ----
 function renderSell(s) {
